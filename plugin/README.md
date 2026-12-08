@@ -23,6 +23,11 @@ reachable, such as the Claude desktop app, a claude.ai chat linked to your compu
 Code on that computer. Anywhere else, Claude tells you that it can't reach the server and doesn't
 transcribe the recording.
 
+Setting up the server isn't part of this plugin. Local Whisper's own documentation, linked from
+this listing, covers it. Several other projects have similar names, and some of them send audio to
+the cloud, so check that the server you set up is Local Whisper (`local-whisper-mcp`) by the same
+author as this plugin.
+
 ## Use
 
 Ask Claude in your own words. For example:

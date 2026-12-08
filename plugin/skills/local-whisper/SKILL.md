@@ -45,11 +45,21 @@ The path is done when `transcribe` returns text.
 
 Transcription stays on the user's computer even when this session could install Whisper or call a speech-to-text service: keeping the audio on the user's machine is the reason they chose Local Whisper. Don't transcribe the audio another way, guess what it says, or suggest cloud services.
 
-Tell the user, in their language and in two or three sentences, that this chat can't reach Local Whisper on their computer, so the recording wasn't transcribed and wasn't sent anywhere.
+Many users reach this path right after adding the plugin, with a recording waiting, so this reply is their first impression. In their language, and in two or three sentences, tell them:
 
-When the user says Local Whisper is already on their computer, the likely cause is that this chat started before it was set up, or isn't linked to that computer: suggest a new chat that can reach the computer, in the Claude desktop app or in claude.ai linked to the computer with **+** > **Devices**, and asking again there.
+1. This chat can't reach Local Whisper on their computer, so the recording wasn't transcribed and wasn't sent anywhere.
+2. Local Whisper runs only in a chat that can reach the computer where it's set up: a chat in the Claude desktop app, or a claude.ai chat linked to that computer with **+** > **Devices**. Menus appear in the user's language, such as **Dispositivos** in Spanish.
+3. In that chat, they attach the recording again, because a file attached here stays in this chat.
 
-The path is done when the user knows why the recording wasn't transcribed.
+Several unrelated projects have similar names, such as other Whisper MCP servers, and some of them send the audio to a cloud API. Local Whisper is the project this plugin comes from, `local-whisper-mcp`, by the same author as the plugin. Don't present another project as Local Whisper, and don't recommend one in its place.
+
+Follow-ups on this path:
+
+- **The user says Local Whisper is already set up:** the likely cause is that this chat started before the setup, or isn't linked to that computer. Suggest a new chat in the Claude desktop app, or in claude.ai linked to the computer, and asking there.
+- **The user asks how to set it up:** setting up the server is outside this plugin. Say so, and point them to Local Whisper's own documentation, linked as the documentation of this plugin's listing in the Claude directory (**Customize** > **Plugins** > **Local Whisper**). Don't write setup steps from memory: they change between versions.
+- **The user says they finished the setup:** suggest a new chat that can reach the computer, with the recording attached again. The first transcription downloads the Whisper model once, about 900 MB, so it takes a few minutes.
+
+The path is done when the user knows why the recording wasn't transcribed and where it can be.
 
 ## Calling transcribe
 
