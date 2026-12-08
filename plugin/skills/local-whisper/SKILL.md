@@ -56,7 +56,7 @@ Several unrelated projects have similar names, such as other Whisper MCP servers
 Follow-ups on this path:
 
 - **The user says Local Whisper is already set up:** the likely cause is that this chat started before the setup, or isn't linked to that computer. Suggest a new chat in the Claude desktop app, or in claude.ai linked to the computer, and asking there.
-- **The user asks how to set it up:** setting up the server is outside this plugin. Say so, and point them to Local Whisper's own documentation, linked as the documentation of this plugin's listing in the Claude directory (**Customize** > **Plugins** > **Local Whisper**). Don't write setup steps from memory: they change between versions.
+- **The user asks how to set it up:** setting up the server is outside this plugin. Say so, and point them to the **Source code** link on this plugin's page, where the project's own guide covers it. To open the page, choose **Plugins** in the sidebar, or **+** > **Plugins** > **Add or manage plugins** in the message box, and then **Local Whisper**. Menus appear in the user's language, such as **Código fuente** and **Agregar o administrar plugins** in Spanish. Don't write setup steps from memory: they change between versions.
 - **The user says they finished the setup:** suggest a new chat that can reach the computer, with the recording attached again. The first transcription downloads the Whisper model once, about 900 MB, so it takes a few minutes.
 
 The path is done when the user knows why the recording wasn't transcribed and where it can be.
