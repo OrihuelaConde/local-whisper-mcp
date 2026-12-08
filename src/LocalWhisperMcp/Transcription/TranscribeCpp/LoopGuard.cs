@@ -65,13 +65,13 @@ internal static class LoopGuard
         // Only the segments from firstSegment on: the ones before it were handled already.
         var fromMs = firstSegment > 0 && firstSegment < run.Segments.Count ? run.Segments[firstSegment].StartMs : long.MinValue;
         var tokens = run.TokenStartsMs.Where(start => start >= fromMs).ToList();
-        for (var i = 0; i + StuckTokens < tokens.Count; i++)
+        for (var i = 0; i + StuckTokens <= tokens.Count; i++)
         {
-            if (tokens[i + StuckTokens] - tokens[i] < StuckWindowMs)
+            if (tokens[i + StuckTokens - 1] - tokens[i] < StuckWindowMs)
             {
                 // The window can start up to 2 s before the pile-up, even in the previous segment,
                 // so the pile-up itself names the stuck segment.
-                return new LoopSignal(tokens[i], $"{StuckTokens} tokens in under {StuckWindowMs / 1000} s") { PileUpMs = tokens[i + StuckTokens], TokensPiledUp = true };
+                return new LoopSignal(tokens[i], $"{StuckTokens} tokens in under {StuckWindowMs / 1000} s") { PileUpMs = tokens[i + StuckTokens - 1], TokensPiledUp = true };
             }
         }
 
@@ -108,8 +108,9 @@ internal static class LoopGuard
 
         // The decoder never reached the rest of the stuck segment, so the segment ends where the
         // next one starts, or at the end of the stretch, not where its words end.
-        var segmentStart = stuck < 0 ? startMs : Math.Max(startMs, segments[stuck].StartMs);
-        var segmentEnd = stuck >= 0 && stuck + 1 < segments.Count ? segments[stuck + 1].StartMs : endMs;
+        // Times can run past the stretch by a few samples, so the bounds are kept in order.
+        var segmentStart = stuck < 0 ? startMs : Math.Clamp(segments[stuck].StartMs, startMs, endMs);
+        var segmentEnd = Math.Max(segmentStart, stuck >= 0 && stuck + 1 < segments.Count ? Math.Min(segments[stuck + 1].StartMs, endMs) : endMs);
         var at = Math.Clamp(signal.AtMs, segmentStart, segmentEnd);
 
         // The lead keeps the first word whole, without reaching back into the previous segment.
@@ -117,12 +118,15 @@ internal static class LoopGuard
         var pieceStart = Math.Max(Math.Max(startMs, previousEnd), segmentStart - LeadMs);
         // A cut within the lead of the segment's start would leave the second piece without one,
         // so the segment is transcribed again whole, from the lead on.
-        var pieces = at - segmentStart < LeadMs
-            ? [(First: pieceStart, Last: segmentEnd)]
-            : new[] { (First: pieceStart, Last: at), (First: at, Last: segmentEnd) }.Where(piece => piece.Last - piece.First >= MinPieceMs).ToList();
+        var pieces = (at - segmentStart < LeadMs
+                ? new[] { (First: pieceStart, Last: segmentEnd) }
+                : [(First: pieceStart, Last: at), (First: at, Last: segmentEnd)])
+            .Where(piece => piece.Last - piece.First >= MinPieceMs)
+            .ToList();
 
-        // A piece that is the whole stretch again would decode the same audio the same way.
-        var repairable = depth < MaxDepth && pieces.All(piece => piece.First != startMs || piece.Last != endMs);
+        // Pieces too short to hold a word can't repair anything, and a piece that is the whole
+        // stretch again would decode the same audio the same way.
+        var repairable = depth < MaxDepth && pieces.Count > 0 && pieces.All(piece => piece.First != startMs || piece.Last != endMs);
         onSignal?.Invoke(signal, repairable);
 
         Append(run.Words.Where(word => word.Group >= firstSegment && word.Group < stuck), output, ref groups);

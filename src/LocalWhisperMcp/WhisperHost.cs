@@ -134,6 +134,7 @@ internal sealed class WhisperHost : IDisposable
         // transcription it says what will happen instead of leaving it empty.
         var device = loaded?.Device ?? NativeRuntime.Device ?? (runtimes.Count == 0
             ? "None: no native runtime is installed next to the server."
+            : WillRunOnCpu(Settings.Runtime) ? "CPU"
             : $"Not chosen yet: the first transcription tries the {string.Join(", then the ", runtimes)} runtime.");
         return new HostStatus(
             ServerInfo.Version,
@@ -153,21 +154,32 @@ internal sealed class WhisperHost : IDisposable
             Ffmpeg.IsAvailable());
     }
 
+    /// <summary>Checks whether every engine will run on the CPU, before any model loads.</summary>
+    /// <param name="runtime">The preferred runtime from the settings.</param>
+    /// <returns><see langword="true"/> if the GPU is off, or the computer is an Intel Mac, where neither engine has a GPU backend.</returns>
+    /// <remarks>
+    /// The installed runtimes don't tell: on an Apple Silicon Mac, Metal ships inside Whisper's CPU
+    /// runtime, so a list of only the CPU runtime still means the GPU.
+    /// </remarks>
+    internal static bool WillRunOnCpu(string runtime) =>
+        runtime == "cpu" || (OperatingSystem.IsMacOS() && System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.X64);
+
     /// <inheritdoc/>
     public void Dispose()
     {
         idleTimer.Dispose();
 
         // A transcription still running uses the model's native memory, so the model waits for it.
-        // On shutdown the wait is short: the process frees everything when it ends anyway.
-        if (gate.Wait(TimeSpan.FromSeconds(5)))
+        // On shutdown the wait is short: the process frees everything when it ends anyway. If the
+        // call still holds the gate, the model and the gate stay, so its Release doesn't fail.
+        var acquired = gate.Wait(TimeSpan.FromSeconds(5));
+        logForwarding.Dispose();
+        if (acquired)
         {
             model?.Dispose();
             model = null;
+            gate.Dispose();
         }
-
-        logForwarding.Dispose();
-        gate.Dispose();
     }
 
     private async Task ReleaseIfIdleAsync()
@@ -177,7 +189,16 @@ internal sealed class WhisperHost : IDisposable
             return;
         }
 
-        await gate.WaitAsync();
+        try
+        {
+            await gate.WaitAsync();
+        }
+        catch (ObjectDisposedException)
+        {
+            // The server is shutting down.
+            return;
+        }
+
         try
         {
             if (model is not null && DateTimeOffset.UtcNow - lastUse >= Settings.IdleTimeout)

@@ -313,5 +313,86 @@ public sealed class ParakeetTests
         Assert.DoesNotContain(words, word => word.Text is "bucle" or "otro");
     }
 
+    [Fact]
+    public void A_stuck_segment_too_short_to_decode_again_is_not_repaired_and_says_so()
+    {
+        // The stuck segment lasts 50 ms, so the whole-segment re-decode would get no word.
+        var calls = 0;
+        var outcomes = new List<bool>();
+        var words = LoopGuard.Transcribe(
+            (start, end) =>
+            {
+                calls++;
+                return new DecodeRun(
+                    [Word("bien.", 4_000, 4_900, group: 0), Word("bucle", 5_000, 5_000, group: 1), Word("sigue.", 6_000, 6_500, group: 2)],
+                    [4_000, .. Enumerable.Repeat(5_000L, 80), 6_000],
+                    [new TimedSpan(0, 5_000), new TimedSpan(5_000, 5_040), new TimedSpan(5_050, 7_000)],
+                    false);
+            },
+            7_000,
+            (signal, repaired) => outcomes.Add(repaired));
+
+        Assert.Equal(1, calls);
+        Assert.Equal([false], outcomes);
+        Assert.Equal(["bien.", "sigue."], words.Select(word => word.Text));
+    }
+
+    [Fact]
+    public void Two_pieces_both_too_short_are_not_repaired_and_say_so()
+    {
+        // The cut leaves 10 ms before it and 50 ms after it, so neither piece can hold a word.
+        var calls = 0;
+        var outcomes = new List<bool>();
+        LoopGuard.Transcribe(
+            (start, end) =>
+            {
+                calls++;
+                return new DecodeRun(
+                    [Word("antes", 4_000, 4_500, group: 0), Word("bucle", 5_330, 5_330, group: 1)],
+                    [4_000, .. Enumerable.Repeat(5_330L, 80)],
+                    [new TimedSpan(0, 5_320), new TimedSpan(5_000, 5_340), new TimedSpan(5_380, 8_000)],
+                    false);
+            },
+            8_000,
+            (signal, repaired) => outcomes.Add(repaired));
+
+        Assert.Equal(1, calls);
+        Assert.Equal([false], outcomes);
+    }
+
+    [Fact]
+    public void A_segment_that_starts_after_the_end_of_the_stretch_doesnt_throw()
+    {
+        // Segment times can run a few samples past the audio; the bounds stay in order.
+        var calls = new List<(long Start, long End)>();
+        LoopGuard.Transcribe(
+            (start, end) =>
+            {
+                calls.Add((start, end));
+                return start == 0
+                    ? new DecodeRun([Word("bucle", 10_010, 10_010, group: 1)], [.. Enumerable.Repeat(10_010L, 80)], [new TimedSpan(0, 5_000), new TimedSpan(10_010, 10_020)], false)
+                    : new DecodeRun([], [], [new TimedSpan(0, end - start)], false);
+            },
+            10_000);
+
+        Assert.Equal([(0L, 10_000L), (9_700L, 10_000L)], calls);
+    }
+
+    [Fact]
+    public void Exactly_sixty_tokens_in_under_two_seconds_is_a_loop()
+    {
+        List<long> tokens = [.. Enumerable.Range(0, 30).Select(i => (long)i * 500), .. Enumerable.Repeat(20_000L, LoopGuard.StuckTokens)];
+
+        Assert.Equal(20_000, LoopGuard.Detect(new DecodeRun([], tokens, [new TimedSpan(0, 30_000)], false))?.PileUpMs);
+        Assert.Null(LoopGuard.Detect(new DecodeRun([], tokens[..^1], [new TimedSpan(0, 30_000)], false)));
+    }
+
+    [Theory]
+    [InlineData("cpu", true)]
+    [InlineData("auto", false)]
+    [InlineData("vulkan", false)]
+    public void Status_knows_before_any_load_that_a_cpu_runtime_means_the_cpu(string runtime, bool cpu) =>
+        Assert.Equal(cpu || (OperatingSystem.IsMacOS() && System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.X64), WhisperHost.WillRunOnCpu(runtime));
+
     private static TimedWord Word(string text, long start, long end, int group = 0) => new(text, start, end, group);
 }

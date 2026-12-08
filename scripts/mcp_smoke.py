@@ -4,8 +4,8 @@ Usage: python mcp_smoke.py SERVER CALLS_JSON [EXPECTED_TEXT] [-- SERVER_ARGS...]
 
 CALLS_JSON is a file with a list of {"name": ..., "arguments": {...}} objects. An item can
 also be {"sleep": SECONDS} to wait, or {"gpu": LABEL} to print the GPU memory in use. When
-EXPECTED_TEXT is given, the script fails unless every transcribe call succeeds and the last one's text
-contains EXPECTED_TEXT, ignoring case and punctuation. Arguments after -- go to the server.
+EXPECTED_TEXT is given, the script fails unless every tool call succeeds and every transcribe call's
+text contains EXPECTED_TEXT, ignoring case, punctuation, and SubRip cue numbers and times. Arguments after -- go to the server.
 """
 import json
 import re
@@ -61,8 +61,8 @@ proc.stdin.flush()
 print("tools:", [t["name"] for t in request("tools/list")["result"]["tools"]])
 
 last = None
-last_transcribe = None
-failed_transcribes = []
+transcripts = []
+failed_calls = []
 for call in calls:
     if "sleep" in call:
         time.sleep(call["sleep"])
@@ -78,10 +78,10 @@ for call in calls:
         continue
     start = time.perf_counter()
     last = request("tools/call", {"name": call["name"], "arguments": call.get("arguments", {})})
+    if "error" in last or last.get("result", {}).get("isError"):
+        failed_calls.append(f"{call['name']} with {call.get('arguments', {}).get('model') or 'the default model'}")
     if call["name"] == "transcribe":
-        last_transcribe = last
-        if "error" in last or last.get("result", {}).get("isError"):
-            failed_transcribes.append(call.get("arguments", {}).get("model") or "the default model")
+        transcripts.append((call.get("arguments", {}), last.get("result", {})))
     elapsed = time.perf_counter() - start
     print(f"call {call['name']} ({elapsed:.2f} s): {json.dumps(last.get('result', last.get('error')))[:4000]}")
 
@@ -90,14 +90,15 @@ proc.wait(timeout=30)
 print("stderr tail:", proc.stderr.read()[-3000:])
 
 if expected is not None:
-    if failed_transcribes:
-        sys.exit(f"A transcribe call failed, with {', '.join(failed_transcribes)}.")
-    result = (last_transcribe or {}).get("result", {})
-    text = " ".join(c.get("text", "") for c in result.get("content", []))
+    if failed_calls:
+        sys.exit(f"Tool calls failed: {'; '.join(failed_calls)}.")
 
     def normalize(s):
-        return re.sub(r"[^\w ]+", "", s.lower())
+        # SubRip puts a cue number and a time line between cues; they aren't words of the transcript.
+        lines = [line for line in s.splitlines() if not re.fullmatch(r"\s*\d+\s*", line) and "-->" not in line]
+        return " ".join(re.sub(r"[^\w\s]+", "", " ".join(lines).lower()).split())
 
-    if result.get("isError") or normalize(expected) not in normalize(text):
-        sys.exit(f"Expected text not found: {expected!r}")
-    print("Expected text found.")
+    missing = [arguments for arguments, result in transcripts if normalize(expected) not in normalize(" ".join(c.get("text", "") for c in result.get("content", [])))]
+    if not transcripts or missing:
+        sys.exit(f"Expected text not found in {len(missing)} of {len(transcripts)} transcribe calls: {expected!r}; first missing: {missing[:1]}")
+    print(f"Expected text found in all {len(transcripts)} transcribe calls.")

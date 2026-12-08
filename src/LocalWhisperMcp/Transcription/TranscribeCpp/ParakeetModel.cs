@@ -161,12 +161,14 @@ internal sealed class ParakeetModel : ISpeechModel
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static unsafe byte OnAbort(void* userData) => *(byte*)userData;
+    private static unsafe byte OnAbort(void* userData) => Volatile.Read(ref *(byte*)userData);
+
+    private static unsafe void SetFlag(nint flag, byte value) => Volatile.Write(ref *(byte*)flag, value);
 
     private async Task<IReadOnlyList<TimedWord>> RunAsync(float[] samples, TimeSpan duration, byte[]? language, CancellationToken cancellationToken)
     {
-        Marshal.WriteByte(abortFlag, 0);
-        using var registration = cancellationToken.Register(static state => Marshal.WriteByte((nint)state!, 1), abortFlag);
+        SetFlag(abortFlag, 0);
+        using var registration = cancellationToken.Register(static state => SetFlag((nint)state!, 1), abortFlag);
         var words = await Task.Run(
             () => LoopGuard.Transcribe(
                 (startMs, endMs) => Decode(samples, startMs, endMs, language, cancellationToken),
@@ -283,8 +285,17 @@ internal sealed class ParakeetModel : ISpeechModel
 
     private unsafe DecodeRun Decode(float[] samples, long startMs, long endMs, byte[]? language, CancellationToken cancellationToken)
     {
+        // The library checks the abort flag only after its encoder, so a run that was cancelled
+        // before it starts doesn't start.
+        cancellationToken.ThrowIfCancellationRequested();
         var first = (int)Math.Clamp(startMs * SamplesPerMs, 0, samples.Length);
         var last = (int)Math.Clamp(endMs * SamplesPerMs, first, samples.Length);
+        if (last - first < MinSamples)
+        {
+            // The library rejects a stretch this short; it holds no word.
+            return new DecodeRun([], [], [], false);
+        }
+
         int status;
         fixed (float* pcm = samples)
         fixed (byte* code = language)
