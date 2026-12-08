@@ -3,7 +3,7 @@
   "name": "io.github.OrihuelaConde/local-whisper-mcp",
   "title": "Local Whisper",
   "description": "Private audio and video transcription with Whisper on your own computer, on the GPU or CPU.",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "websiteUrl": "https://github.com/OrihuelaConde/local-whisper-mcp",
   "icons": [
     {
@@ -19,32 +19,32 @@
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/OrihuelaConde/local-whisper-mcp/releases/download/v1.1.0/local-whisper-mcp-1.1.0-win-x64.mcpb",
-      "fileSha256": "f356292528c7439106d3be019043b08c45db2c24e59c57594c5d73a5a234beaf",
+      "identifier": "https://github.com/OrihuelaConde/local-whisper-mcp/releases/download/v1.2.0/local-whisper-mcp-1.2.0-win-x64.mcpb",
+      "fileSha256": "60594e26a213f20e5457cfcff2aa67e7cdfacfe14b49cda441d5f1a7530d80ff",
       "transport": { "type": "stdio" }
     },
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/OrihuelaConde/local-whisper-mcp/releases/download/v1.1.0/local-whisper-mcp-1.1.0-osx-arm64.mcpb",
-      "fileSha256": "de094d059a9f790516a3ab95b3bc72913244f5042b2abc94ab447bfbc4f077aa",
+      "identifier": "https://github.com/OrihuelaConde/local-whisper-mcp/releases/download/v1.2.0/local-whisper-mcp-1.2.0-osx-arm64.mcpb",
+      "fileSha256": "1bcdbc5046703a897f7de42a93ae8c0b90d4ffe6d18bd2101ca5b54778108def",
       "transport": { "type": "stdio" }
     },
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/OrihuelaConde/local-whisper-mcp/releases/download/v1.1.0/local-whisper-mcp-1.1.0-osx-x64.mcpb",
-      "fileSha256": "06d133d7115119a257d22abc0b6f1f6ce63a8f026c375d380a6e75fa49f636b3",
+      "identifier": "https://github.com/OrihuelaConde/local-whisper-mcp/releases/download/v1.2.0/local-whisper-mcp-1.2.0-osx-x64.mcpb",
+      "fileSha256": "d895ca4017f14814c726c88c3f482f61dd73438ee6e3b19fd75a51966ac27de8",
       "transport": { "type": "stdio" }
     },
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/OrihuelaConde/local-whisper-mcp/releases/download/v1.1.0/local-whisper-mcp-1.1.0-linux-x64.mcpb",
-      "fileSha256": "cba0ea77b8080d8e3fc9de4587255e567b509e236feb3a4d9ea0e94c6dfa5566",
+      "identifier": "https://github.com/OrihuelaConde/local-whisper-mcp/releases/download/v1.2.0/local-whisper-mcp-1.2.0-linux-x64.mcpb",
+      "fileSha256": "aa1f6ff6c09c6f574a01b7757ad29985b15e0418e72f4ac6e04f46af355c45b5",
       "transport": { "type": "stdio" }
     },
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/OrihuelaConde/local-whisper-mcp/releases/download/v1.1.0/local-whisper-mcp-1.1.0-linux-arm64.mcpb",
-      "fileSha256": "bf3153729de6811bc894670472e19564af9e3ba26a84ddd249a6c8bda3e3153f",
+      "identifier": "https://github.com/OrihuelaConde/local-whisper-mcp/releases/download/v1.2.0/local-whisper-mcp-1.2.0-linux-arm64.mcpb",
+      "fileSha256": "200f79cd31ed18f27801cb02d19a57a161a72cfc8e2984b444385717ec34fae4",
       "transport": { "type": "stdio" }
     }
   ]
