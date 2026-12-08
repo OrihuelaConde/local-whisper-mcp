@@ -9,6 +9,10 @@ on:
 permissions:
   contents: write
 
+# mcp-registry also pushes to main when a release is published, so the two take turns.
+concurrency:
+  group: push-to-main
+
 jobs:
   update:
     # A prerelease isn't the latest release, so the links stay on the last stable one.
