@@ -73,6 +73,16 @@ public sealed class CohereTranscribeTests
     }
 
     [Fact]
+    public void Text_without_a_time_at_the_ends_stays_next_to_the_speech()
+    {
+        var words = WordRows.Complete("Son 15 metros 20", [Word("metros", 5_000, 5_500)], new TimedSpan(0, 30_000), 0);
+
+        Assert.Equal(["Son", "15", "metros", "20"], words.Select(word => word.Text));
+        Assert.InRange(words[0].StartMs, 4_000, 5_000);
+        Assert.InRange(words[^1].EndMs, 5_500, 6_000);
+    }
+
+    [Fact]
     public void Punctuation_without_a_time_stays_with_the_word_before_it()
     {
         var words = WordRows.Complete("Quoi ? Rien", [Word("Quoi", 0, 300), Word("Rien", 600, 900)], new TimedSpan(0, 1_000), 0);

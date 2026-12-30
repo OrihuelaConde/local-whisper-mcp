@@ -53,20 +53,9 @@ internal static class SegmentBuilder
             segments.Add(new TranscriptSegment(
                 TimeSpan.FromMilliseconds(current[0].StartMs),
                 TimeSpan.FromMilliseconds(current[^1].EndMs),
-                Join(current)));
+                string.Concat(current.Select((word, index) => index == 0 || word.Joined ? word.Text : " " + word.Text))));
             current.Clear();
         }
-    }
-
-    private static string Join(List<TimedWord> words)
-    {
-        var text = new System.Text.StringBuilder(words[0].Text);
-        foreach (var word in words.Skip(1))
-        {
-            text.Append(word.Joined ? string.Empty : " ").Append(word.Text);
-        }
-
-        return text.ToString();
     }
 
     /// <summary>Checks whether a word ends a sentence.</summary>

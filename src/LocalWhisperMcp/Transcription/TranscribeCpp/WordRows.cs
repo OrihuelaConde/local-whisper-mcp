@@ -84,7 +84,20 @@ internal static class WordRows
             return;
         }
 
-        Add(result, text, first, last, startMs, Math.Max(startMs, endMs), group, estimated: true);
+        // Before the first timed word or after the last one, the segment can hold silence, so the
+        // text stays next to its neighbor for about as long as saying it takes.
+        endMs = Math.Max(startMs, endMs);
+        var spokenMs = gap.Sum(character => char.IsWhiteSpace(character) ? 0 : TextJoining.IsChineseOrJapanese(character) ? 200L : 80L);
+        if (last == text.Length && result.Count > 0)
+        {
+            endMs = Math.Min(endMs, startMs + spokenMs);
+        }
+        else if (first == 0 && last < text.Length)
+        {
+            startMs = Math.Max(startMs, endMs - spokenMs);
+        }
+
+        Add(result, text, first, last, startMs, endMs, group, estimated: true);
     }
 
     // Adds a stretch of the text as words, sharing the time among them by their length.
@@ -94,9 +107,8 @@ internal static class WordRows
         long Time(int position) => startMs + ((endMs - startMs) * (position - first) / Math.Max(1, last - first));
         foreach (var (start, end) in pieces)
         {
-            result.Add(new TimedWord(text[start..end], pieces.Count == 1 ? startMs : Time(start), pieces.Count == 1 ? endMs : Time(end), group)
+            result.Add(new TimedWord(text[start..end], pieces.Count == 1 ? startMs : Time(start), pieces.Count == 1 ? endMs : Time(end), group, Joined: start > 0 && !char.IsWhiteSpace(text[start - 1]))
             {
-                Joined = start > 0 && !char.IsWhiteSpace(text[start - 1]),
                 Estimated = estimated,
             });
         }
