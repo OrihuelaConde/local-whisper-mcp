@@ -71,6 +71,25 @@ public sealed class DeleteModelsTests : IDisposable
         Assert.True(File.Exists(Path.Combine(directory, "some-other-Q8_0.gguf")));
     }
 
+    [Fact]
+    public async Task Tinyasr_deletes_every_pack_and_its_support_files()
+    {
+        CreateModel("ggml-base.bin", 1_000_000);
+        CreateModel("tinyasr-zh.tzf.gz", 3_000_000);
+        CreateModel("tinyasr-en-es-it-pt.tzf.gz", 2_000_000);
+        CreateModel("tinyasr-silero_vad.onnx.gz", 1_000_000);
+        using var host = CreateHost(out var store);
+
+        Assert.Equal(["base", "tinyasr-en-es-it-pt", "tinyasr-zh"], store.GetInstalledModels());
+
+        var report = await TranscriptionTools.DeleteModelsAsync(host, ["tinyasr"]);
+
+        Assert.StartsWith("Deleted 3 models and freed 6 MB:", report);
+        Assert.Contains("- tinyasr-zh (3 MB)", report);
+        Assert.Contains("- the TinyASR voice activity detection model (1 MB)", report);
+        Assert.Equal(["base"], store.GetInstalledModels());
+    }
+
     public void Dispose() => Directory.Delete(directory, recursive: true);
 
     private void CreateModel(string fileName, int bytes) => File.WriteAllBytes(Path.Combine(directory, fileName), new byte[bytes]);

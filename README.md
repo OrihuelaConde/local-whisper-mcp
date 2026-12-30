@@ -29,6 +29,11 @@ https://github.com/user-attachments/assets/dc71b178-b60d-457e-8f33-732696671c02
   model, above all on a computer without a GPU, and makes fewer errors on long and noisy
   recordings. Choose it with the model name `parakeet-ultra`. Version 1.1.0 and earlier don't
   have it.
+- Offers a third engine, Telegram's [TinyASR](https://github.com/dkaraush/tinyasr), for computers
+  without a capable GPU or with little disk space. It runs only on the CPU, covers about 75
+  languages with a download of about 40 MB per language group, and is the fastest of the three. In
+  exchange, it makes about twice as many errors as the default Whisper model. Choose it with the
+  model name `tinyasr`. Version 1.2.0 and earlier don't have it.
 - Returns plain text, SubRip subtitles (SRT), or JSON segments with timestamps.
 - Skips silence with voice activity detection on clean recordings, which keeps timestamps exact,
   and transcribes everything when background noise could hide quiet speech.
@@ -169,7 +174,7 @@ clients, set them as environment variables:
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `LOCAL_WHISPER_MODEL` | `large-v3-turbo-q8_0` | Any model from [whisper.cpp's model list](https://huggingface.co/ggerganov/whisper.cpp/tree/main), by name (`base`) or file name (`ggml-base.bin`). `parakeet-ultra` runs [Parakeet-ultra](https://huggingface.co/handy-computer/parakeet-ultra-gguf) on transcribe.cpp instead: faster, above all without a GPU, but only for 25 European languages and without hints. |
+| `LOCAL_WHISPER_MODEL` | `large-v3-turbo-q8_0` | Any model from [whisper.cpp's model list](https://huggingface.co/ggerganov/whisper.cpp/tree/main), by name (`base`) or file name (`ggml-base.bin`). `parakeet-ultra` runs [Parakeet-ultra](https://huggingface.co/handy-computer/parakeet-ultra-gguf) on transcribe.cpp instead: faster, above all without a GPU, but only for 25 European languages and without hints. `tinyasr` runs [TinyASR](https://huggingface.co/TelegramMessenger/TinyASR): the smallest and fastest, on the CPU alone, with about twice the errors and without hints. |
 | `LOCAL_WHISPER_LANGUAGE` | `auto` | A language code such as `en` or `es`, or `auto` to detect it. |
 | `LOCAL_WHISPER_USE_GPU` | `true` | `false` runs only on the CPU. |
 | `LOCAL_WHISPER_RUNTIME` | `auto` | `auto`, `cpu`, or `vulkan`. A runtime that can't load falls back to the CPU. |
@@ -188,6 +193,10 @@ the `download` command:
 local-whisper-mcp download large-v3-turbo-q8_0
 ```
 
+TinyASR has one model per language group, and the server picks it from the language of the audio.
+`download tinyasr` gets the one for `LOCAL_WHISPER_LANGUAGE`; if that's `auto`, it gets only the
+language detector, and the first transcription downloads the rest.
+
 ## Privacy
 
 - Transcription runs on your computer. The server goes online only to download models from
@@ -203,7 +212,7 @@ local-whisper-mcp download large-v3-turbo-q8_0
 - Windows 10 or later (x64), macOS (Apple Silicon or Intel), or Linux (x64 or arm64).
 - On x64, a processor with AVX2.
 - For the GPU: a Vulkan driver on Windows and Linux x64, or Apple Silicon for Metal. Without one,
-  the server uses the CPU. Parakeet-ultra also uses Vulkan on Linux arm64, and runs on the CPU on
+  the server uses the CPU. TinyASR never uses the GPU. Parakeet-ultra also uses Vulkan on Linux arm64, and runs on the CPU on
   a Mac with an Intel processor.
 - On Linux, the OpenMP runtime: `sudo apt install libgomp1` on Debian and Ubuntu. Parakeet-ultra
   needs glibc 2.28 or later, which Ubuntu 18.10, Debian 10, and later releases have.
@@ -251,6 +260,11 @@ or `linux-arm64`. Native AOT builds only for the system it runs on.
 The build downloads transcribe.cpp's libraries for that system from a pinned wheel on PyPI, once
 per version, and checks the wheel's SHA-256. To build without a network connection, add
 `-p:TranscribeCppSkip=true`; that build can't run Parakeet models.
+
+TinyASR's library is written in Rust and has no published binaries, so the build compiles it from a
+pinned commit. That takes [Rust](https://rustup.rs) 1.85 or later and Git on the `PATH`. Without
+Rust, `dotnet build` and `dotnet test` leave TinyASR out with a warning, and `dotnet publish` stops
+with an error. To publish without TinyASR, add `-p:TinyAsrSkip=true`.
 
 ## Design notes
 

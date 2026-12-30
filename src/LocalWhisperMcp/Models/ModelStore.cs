@@ -57,12 +57,12 @@ internal sealed class ModelStore : IDisposable
             .Select(model => new InstalledModel(model.Name!, Math.Round(model.Length / 1e6), ModelCatalog.GetEngineName(ModelCatalog.GetEngine(model.Name!))))
             .OrderBy(model => model.Name, StringComparer.Ordinal)];
 
-    /// <summary>Lists every model file in the models directory: the Whisper models, the catalog's other models, and the VAD model.</summary>
+    /// <summary>Lists every model file in the models directory: the Whisper models, the catalog's other models, the VAD model, and TinyASR's support files.</summary>
     /// <returns>The files.</returns>
     public IReadOnlyList<FileInfo> GetModelFiles() =>
         Directory.Exists(ModelsDirectory)
             ? [.. new DirectoryInfo(ModelsDirectory).EnumerateFiles("ggml-*.bin"),
-               .. ModelCatalog.OtherModels.Select(model => new FileInfo(GetPath(model.FileName))).Where(file => file.Exists)]
+               .. ModelCatalog.OtherModels.Concat(TinyAsr.TinyAsrPacks.SupportFiles).Select(model => new FileInfo(GetPath(model.FileName))).Where(file => file.Exists)]
             : [];
 
     /// <summary>Deletes model files, except those still downloading.</summary>
@@ -325,7 +325,7 @@ internal sealed class ModelDownload
 /// <summary>Describes a model in the models directory.</summary>
 /// <param name="Name">The model name.</param>
 /// <param name="Megabytes">The size of the file, in megabytes.</param>
-/// <param name="Engine">The engine that runs it: <c>whisper.cpp</c> or <c>transcribe.cpp</c>.</param>
+/// <param name="Engine">The engine that runs it: <c>whisper.cpp</c>, <c>transcribe.cpp</c>, or <c>tinyasr</c>.</param>
 internal sealed record InstalledModel(string Name, double Megabytes, string Engine);
 
 /// <summary>Describes the outcome of deleting one model file.</summary>

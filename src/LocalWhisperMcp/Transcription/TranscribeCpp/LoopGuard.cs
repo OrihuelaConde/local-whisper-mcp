@@ -211,7 +211,8 @@ internal static class LoopGuard
 /// <param name="StartMs">The start, in milliseconds.</param>
 /// <param name="EndMs">The end, in milliseconds.</param>
 /// <param name="Group">The decoded segment the word belongs to; a new group starts a new transcript segment.</param>
-internal readonly record struct TimedWord(string Text, long StartMs, long EndMs, int Group);
+/// <param name="Joined">Whether the word follows the previous one without a space, as Chinese characters do.</param>
+internal readonly record struct TimedWord(string Text, long StartMs, long EndMs, int Group, bool Joined = false);
 
 /// <summary>Represents a span of time.</summary>
 /// <param name="StartMs">The start, in milliseconds.</param>

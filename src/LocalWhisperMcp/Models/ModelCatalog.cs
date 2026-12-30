@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using LocalWhisperMcp.TinyAsr;
 
 namespace LocalWhisperMcp;
 
@@ -46,10 +47,12 @@ internal static partial class ModelCatalog
             "parakeet-ultra-Q8_0.gguf",
             new Uri("https://huggingface.co/handy-computer/parakeet-ultra-gguf/resolve/a1539be1b849ea7463b88343e5277b373d0c4ea9/parakeet-ultra-Q8_0.gguf"),
             "007a59761e9258779f189df396b50d12b83bb5b79e66df4b955c230d2f2a0a59"),
+        .. TinyAsrPacks.Models,
     ];
 
-    /// <summary>Gets every model the server can download: the Whisper models, then the others.</summary>
-    public static IReadOnlyList<string> KnownModels { get; } = [.. WhisperModels, .. OtherModels.Select(model => model.Name)];
+    /// <summary>Gets every model name to offer for a download: the Whisper models, then the others.</summary>
+    /// <remarks>TinyASR is one entry instead of its 38 packs, because the server picks the pack from the language.</remarks>
+    public static IReadOnlyList<string> KnownModels { get; } = [.. WhisperModels, .. OtherModels.Where(model => model.Engine != SpeechEngine.TinyAsr).Select(model => model.Name), TinyAsrPacks.ModelName];
 
     /// <summary>Checks that a model name can't escape the models directory.</summary>
     /// <param name="name">The model name, such as <c>base</c>.</param>
@@ -83,7 +86,8 @@ internal static partial class ModelCatalog
     /// <summary>Gets the engine that runs a model.</summary>
     /// <param name="name">The model name, such as <c>base</c> or <c>parakeet-ultra</c>.</param>
     /// <returns>The engine; every model outside <see cref="OtherModels"/> is a Whisper model.</returns>
-    public static SpeechEngine GetEngine(string name) => Find(name)?.Engine ?? SpeechEngine.Whisper;
+    public static SpeechEngine GetEngine(string name) =>
+        name == TinyAsrPacks.ModelName ? SpeechEngine.TinyAsr : Find(name)?.Engine ?? SpeechEngine.Whisper;
 
     /// <summary>Gets the file name of a model.</summary>
     /// <param name="name">The model name, such as <c>base</c>.</param>
@@ -115,7 +119,7 @@ internal static partial class ModelCatalog
             return new Uri($"https://huggingface.co/ggml-org/whisper-vad/resolve/main/{fileName}");
         }
 
-        if (OtherModels.FirstOrDefault(model => model.FileName == fileName) is { } other)
+        if (FindFile(fileName) is { } other)
         {
             return other.DownloadUri;
         }
@@ -128,14 +132,26 @@ internal static partial class ModelCatalog
     /// <summary>Gets the SHA-256 that a model file must have, when the catalog pins one.</summary>
     /// <param name="fileName">The file name.</param>
     /// <returns>The lowercase hexadecimal hash, or <see langword="null"/> for files without a pinned hash, such as Whisper models, which Hugging Face's own hash checks.</returns>
-    public static string? GetPinnedSha256(string fileName) => OtherModels.FirstOrDefault(model => model.FileName == fileName)?.Sha256;
+    public static string? GetPinnedSha256(string fileName) => FindFile(fileName)?.Sha256;
+
+    /// <summary>Checks whether a file belongs to TinyASR: a language pack or a support file.</summary>
+    /// <param name="fileName">The file name.</param>
+    /// <returns><see langword="true"/> if TinyASR uses it.</returns>
+    public static bool IsTinyAsrFile(string fileName) => FindFile(fileName)?.Engine == SpeechEngine.TinyAsr;
 
     /// <summary>Gets the name that status and tool replies use for an engine.</summary>
     /// <param name="engine">The engine.</param>
-    /// <returns><c>whisper.cpp</c> or <c>transcribe.cpp</c>.</returns>
-    public static string GetEngineName(SpeechEngine engine) => engine == SpeechEngine.TranscribeCpp ? "transcribe.cpp" : "whisper.cpp";
+    /// <returns><c>whisper.cpp</c>, <c>transcribe.cpp</c>, or <c>tinyasr</c>.</returns>
+    public static string GetEngineName(SpeechEngine engine) => engine switch
+    {
+        SpeechEngine.TranscribeCpp => "transcribe.cpp",
+        SpeechEngine.TinyAsr => "tinyasr",
+        _ => "whisper.cpp",
+    };
 
     private static CatalogModel? Find(string name) => OtherModels.FirstOrDefault(model => model.Name == name);
+
+    private static CatalogModel? FindFile(string fileName) => OtherModels.Concat(TinyAsrPacks.SupportFiles).FirstOrDefault(model => model.FileName == fileName);
 
     [GeneratedRegex("^[A-Za-z0-9._-]+$")]
     private static partial Regex NamePattern();
@@ -149,6 +165,9 @@ internal enum SpeechEngine
 
     /// <summary>transcribe.cpp, which runs Parakeet models.</summary>
     TranscribeCpp,
+
+    /// <summary>tinyasr, Telegram's library for its TinyASR language packs.</summary>
+    TinyAsr,
 }
 
 /// <summary>Describes a model that the catalog knows.</summary>

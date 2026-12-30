@@ -138,4 +138,56 @@
     <Error Condition="'@(_TranscribeCppFile)' == ''" Text="The transcribe.cpp wheel in $(TranscribeCppCache) has no libraries under transcribe_cpp_native/_native/." />
   </Target>
 
+  <!--
+    tinyasr, which runs Telegram's TinyASR packs, publishes no binaries, so the build compiles it from
+    a pinned commit with Cargo, once per commit and RID. Its repository also holds 1.3 GB of models, so
+    the build fetches only the sources. The library has no dependencies, and the crate's own setting
+    builds a static one, hence the crate-type. The API version is checked at run time, so a new commit
+    may mean changing TinyAsrLibrary.SupportedVersion too. Without Cargo, a build leaves TinyASR out
+    with a warning, but a publish fails, so no release lacks it by accident.
+  -->
+  <PropertyGroup>
+    <TinyAsrCommit>c2e03f26442ab2e4b9e14c3919a85eede2f86d84</TinyAsrCommit>
+    <TinyAsrRepository>https://github.com/dkaraush/tinyasr.git</TinyAsrRepository>
+    <_TinyAsrTriple Condition="'$(_TranscribeCppTarget)' == 'win-x64'">x86_64-pc-windows-msvc</_TinyAsrTriple>
+    <_TinyAsrTriple Condition="'$(_TranscribeCppTarget)' == 'linux-x64'">x86_64-unknown-linux-gnu</_TinyAsrTriple>
+    <_TinyAsrTriple Condition="'$(_TranscribeCppTarget)' == 'linux-arm64'">aarch64-unknown-linux-gnu</_TinyAsrTriple>
+    <_TinyAsrTriple Condition="'$(_TranscribeCppTarget)' == 'osx-arm64'">aarch64-apple-darwin</_TinyAsrTriple>
+    <_TinyAsrTriple Condition="'$(_TranscribeCppTarget)' == 'osx-x64'">x86_64-apple-darwin</_TinyAsrTriple>
+    <_TinyAsrFileName>libtinyasr.so</_TinyAsrFileName>
+    <_TinyAsrFileName Condition="$(_TranscribeCppTarget.StartsWith('win-'))">tinyasr.dll</_TinyAsrFileName>
+    <_TinyAsrFileName Condition="$(_TranscribeCppTarget.StartsWith('osx-'))">libtinyasr.dylib</_TinyAsrFileName>
+    <TinyAsrCache>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(BaseIntermediateOutputPath)', 'tinyasr', '$(TinyAsrCommit)'))</TinyAsrCache>
+    <_TinyAsrSource>$(TinyAsrCache)source</_TinyAsrSource>
+    <_TinyAsrLibrary>$(TinyAsrCache)target/$(_TinyAsrTriple)/release/$(_TinyAsrFileName)</_TinyAsrLibrary>
+  </PropertyGroup>
+
+  <Target Name="AddTinyAsrRuntime" BeforeTargets="AssignTargetPaths" AfterTargets="KeepWhisperRuntimesOfTargetPlatform" Condition="'$(_TinyAsrTriple)' != '' and '$(TinyAsrSkip)' != 'true'">
+    <Exec Command="cargo --version" ContinueOnError="true" StandardOutputImportance="low" StandardErrorImportance="low" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true" Condition="!Exists('$(_TinyAsrLibrary)')">
+      <Output TaskParameter="ExitCode" PropertyName="_TinyAsrCargoExitCode" />
+    </Exec>
+    <PropertyGroup>
+      <_TinyAsrBuild Condition="'$(_TinyAsrCargoExitCode)' == '0'">true</_TinyAsrBuild>
+      <_TinyAsrMissing Condition="!Exists('$(_TinyAsrLibrary)') and '$(_TinyAsrBuild)' != 'true'">Cargo isn't on the PATH, so this build can't include TinyASR. Install Rust 1.85 or later from https://rustup.rs, or build with -p:TinyAsrSkip=true to leave TinyASR out.</_TinyAsrMissing>
+    </PropertyGroup>
+    <Error Text="$(_TinyAsrMissing)" Condition="'$(_TinyAsrMissing)' != '' and '$(_IsPublishing)' == 'true'" />
+    <Warning Text="$(_TinyAsrMissing)" Condition="'$(_TinyAsrMissing)' != ''" />
+
+    <!-- The stamp marks a finished checkout, so an interrupted one starts over. -->
+    <RemoveDir Directories="$(_TinyAsrSource)" Condition="'$(_TinyAsrBuild)' == 'true' and !Exists('$(TinyAsrCache)source.complete')" />
+    <MakeDir Directories="$(TinyAsrCache)" Condition="'$(_TinyAsrBuild)' == 'true'" />
+    <Exec Command="git clone --quiet --filter=blob:none --no-checkout $(TinyAsrRepository) &quot;$(_TinyAsrSource)&quot; &amp;&amp; git -C &quot;$(_TinyAsrSource)&quot; sparse-checkout set --no-cone /src/ /include/ /Cargo.toml /README.md /LICENSE &amp;&amp; git -C &quot;$(_TinyAsrSource)&quot; checkout --quiet --detach $(TinyAsrCommit)" Condition="'$(_TinyAsrBuild)' == 'true' and !Exists('$(TinyAsrCache)source.complete')" />
+    <Touch Files="$(TinyAsrCache)source.complete" AlwaysCreate="true" Condition="'$(_TinyAsrBuild)' == 'true' and !Exists('$(TinyAsrCache)source.complete')" />
+
+    <!-- On Windows the C runtime is linked in, so the library doesn't need the Visual C++ redistributable. -->
+    <PropertyGroup>
+      <_TinyAsrRustFlags Condition="$(_TranscribeCppTarget.StartsWith('win-'))">-C target-feature=+crt-static</_TinyAsrRustFlags>
+    </PropertyGroup>
+    <Exec Command="cargo rustc --quiet --release --lib --features c-api --crate-type cdylib --target $(_TinyAsrTriple) --target-dir &quot;$(TinyAsrCache)target&quot; -- $(_TinyAsrRustFlags)" WorkingDirectory="$(_TinyAsrSource)" Condition="'$(_TinyAsrBuild)' == 'true'" />
+
+    <ItemGroup Condition="Exists('$(_TinyAsrLibrary)')">
+      <None Include="$(_TinyAsrLibrary)" Link="runtimes/tinyasr/$(_TranscribeCppTarget)/$(_TinyAsrFileName)" TargetPath="runtimes/tinyasr/$(_TranscribeCppTarget)/$(_TinyAsrFileName)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+    </ItemGroup>
+  </Target>
+
 </Project>

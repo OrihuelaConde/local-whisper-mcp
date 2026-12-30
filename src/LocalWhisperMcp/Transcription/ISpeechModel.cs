@@ -45,6 +45,7 @@ internal static class SpeechModelFactory
     public static ISpeechModel Create(SpeechEngine engine, string modelPath, ServerSettings settings, Microsoft.Extensions.Logging.ILogger logger) => engine switch
     {
         SpeechEngine.TranscribeCpp => new ParakeetModel(modelPath, settings.Runtime, settings.Threads, logger),
+        SpeechEngine.TinyAsr => new TinyAsrModel(modelPath, settings.Threads, logger),
         _ => new WhisperModel(modelPath, settings.Threads),
     };
 }

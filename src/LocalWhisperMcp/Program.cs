@@ -18,6 +18,12 @@ if (ModelCatalog.GetEngine(settings.DefaultModel) == SpeechEngine.TranscribeCpp 
     settings = settings with { DefaultModel = ServerSettings.DefaultModelName };
 }
 
+if (ModelCatalog.GetEngine(settings.DefaultModel) == SpeechEngine.TinyAsr && !LocalWhisperMcp.TinyAsr.TinyAsrLibrary.IsInstalled)
+{
+    warnings.Add($"LOCAL_WHISPER_MODEL '{settings.DefaultModel}' needs the tinyasr library, which this build doesn't include for {LocalWhisperMcp.TranscribeCpp.TranscribeCppLibrary.RuntimeIdentifier}; using {ServerSettings.DefaultModelName}.");
+    settings = settings with { DefaultModel = ServerSettings.DefaultModelName };
+}
+
 switch (args)
 {
     case [] or ["--allowed-roots", ..]:
@@ -103,7 +109,7 @@ static string Usage() =>
                                            Run the MCP server over stdio. The folders replace
                                            LOCAL_WHISPER_ALLOWED_ROOTS.
       {ServerInfo.Name} download [MODEL]   Download a model, and the VAD model for a Whisper model. MODEL defaults
-                                           to {ServerSettings.DefaultModelName}; parakeet-ultra runs on transcribe.cpp.
+                                           to {ServerSettings.DefaultModelName}; parakeet-ultra runs on transcribe.cpp, and tinyasr on its own library.
       {ServerInfo.Name} --version          Print the version.
 
     Settings come from environment variables: LOCAL_WHISPER_MODELS_DIR, LOCAL_WHISPER_MODEL,

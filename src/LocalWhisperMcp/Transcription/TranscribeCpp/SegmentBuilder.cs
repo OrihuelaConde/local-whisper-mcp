@@ -53,7 +53,7 @@ internal static class SegmentBuilder
             segments.Add(new TranscriptSegment(
                 TimeSpan.FromMilliseconds(current[0].StartMs),
                 TimeSpan.FromMilliseconds(current[^1].EndMs),
-                string.Join(' ', current.Select(word => word.Text))));
+                string.Concat(current.Select((word, index) => index == 0 || word.Joined ? word.Text : " " + word.Text))));
             current.Clear();
         }
     }
@@ -61,5 +61,5 @@ internal static class SegmentBuilder
     /// <summary>Checks whether a word ends a sentence.</summary>
     /// <param name="word">The word, with its punctuation.</param>
     /// <returns><see langword="true"/> if it ends with a period, a question mark, an exclamation mark, or an ellipsis, before any closing quote or bracket.</returns>
-    internal static bool EndsSentence(string word) => word.TrimEnd(Closers) is { Length: > 0 } trimmed && trimmed[^1] is '.' or '?' or '!' or '…';
+    internal static bool EndsSentence(string word) => word.TrimEnd(Closers) is { Length: > 0 } trimmed && trimmed[^1] is '.' or '?' or '!' or '…' or '。' or '？' or '！';
 }

@@ -7,6 +7,21 @@ version's section as its release notes.
 
 ## [Unreleased]
 
+### Added
+
+- TinyASR as an optional engine: `model: "tinyasr"` in `transcribe`, or
+  `LOCAL_WHISPER_MODEL=tinyasr` to make it the default, transcribes with Telegram's TinyASR through
+  its own library. It's for computers without a capable GPU: it runs only on the CPU, it's faster
+  than the other engines there, and its models take about 40 MB per language group. It makes about
+  twice as many errors as the default Whisper model, so Whisper stays the default. It covers about
+  75 languages, detects the language, and ignores `hints` and `vad`. The server downloads only the
+  model for the language of the audio, from a pinned commit and with a pinned SHA-256.
+
+### Changed
+
+- The build compiles TinyASR's library from a pinned commit with Cargo, so publishing the server
+  requires Rust 1.85 or later. `-p:TinyAsrSkip=true` leaves TinyASR out.
+
 ## [1.2.0] - 2026-11-10
 
 ### Added

@@ -71,10 +71,11 @@ The path is done when the user has the steps for their case.
 - `model`: decide it from the `status` reply, checking these cases in order and taking the first that matches:
   1. The `status` `version` is below 1.2.0, such as 1.1.0: the server runs only Whisper. Omit `model` unless the user names one.
   2. The user asks for Parakeet: pass `model: "parakeet-ultra"`.
-  3. You have names for `hints`, such as people the user says appear in the recording, or the audio is in a language outside Parakeet's 25 European ones: omit `model`, so the server uses its default Whisper model, and pass the `hints`. Parakeet ignores hints, so this case wins even for a long or noisy recording. When the user names no language for the audio, take the language they write in.
-  4. `device` is `CPU`, or the user says the computer has no GPU: pass `model: "parakeet-ultra"`, even for a short note.
-  5. The recording is long (several minutes or more, such as a meeting, a class, or an interview) or has background noise (a street, a café, a car): pass `model: "parakeet-ultra"`.
-  6. Otherwise: omit `model`.
+  3. The user asks for TinyASR, or says that speed or a small download matters more than accuracy, and the description of `transcribe`'s `model` parameter mentions `tinyasr`: pass `model: "tinyasr"`. It runs only on the CPU, downloads about 40 MB, and makes about twice as many errors as Whisper, so never choose it for other reasons.
+  4. You have names for `hints`, such as people the user says appear in the recording, or the audio is in a language outside Parakeet's 25 European ones: omit `model`, so the server uses its default Whisper model, and pass the `hints`. Parakeet ignores hints, so this case wins even for a long or noisy recording. When the user names no language for the audio, take the language they write in.
+  5. `device` is `CPU`, or the user says the computer has no GPU: pass `model: "parakeet-ultra"`, even for a short note.
+  6. The recording is long (several minutes or more, such as a meeting, a class, or an interview) or has background noise (a street, a café, a car): pass `model: "parakeet-ultra"`.
+  7. Otherwise: omit `model`.
 
   Parakeet's languages include English, Spanish, French, German, Italian, Portuguese, Dutch, Polish, Russian, and Ukrainian. It's several times faster than Whisper and makes fewer errors on long or noisy recordings. It doesn't need to be in `installedModels`: its first use downloads it, about 740 MB.
 - `vad`: keep the default unless the user asks otherwise.
