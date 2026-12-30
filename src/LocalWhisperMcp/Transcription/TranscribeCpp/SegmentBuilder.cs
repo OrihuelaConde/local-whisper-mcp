@@ -11,7 +11,7 @@ internal static class SegmentBuilder
     /// <summary>The longest segment, unless one word alone is longer.</summary>
     public static readonly TimeSpan MaxDuration = TimeSpan.FromSeconds(15);
 
-    private static readonly char[] Closers = ['"', '\'', ')', ']', '»', '”', '’', '」', '』', '）'];
+    private static readonly char[] Closers = ['"', '\'', ')', ']', '»', '”', '’', '」', '』', '）', '》', '】'];
 
     /// <summary>Groups words into segments.</summary>
     /// <param name="words">The words in order, with times from the start of the audio.</param>

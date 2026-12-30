@@ -10,6 +10,8 @@ namespace LocalWhisperMcp.TranscribeCpp;
 internal static class WordRows
 {
     private const string Breaks = "。？！、，";
+    private const string Closers = "」』）》】”’\"')]»";
+    private const string Openers = "「『（《【“‘([{«¿¡";
 
     /// <summary>Returns the words of a segment, with nothing of its text left out.</summary>
     /// <param name="text">The segment's text.</param>
@@ -22,6 +24,7 @@ internal static class WordRows
         var result = new List<TimedWord>();
         var position = 0;
         var previousEnd = span.StartMs;
+        var unspaced = text.Any(TextJoining.IsChineseOrJapanese);
         foreach (var word in words)
         {
             var spoken = word.Text.Trim();
@@ -30,7 +33,7 @@ internal static class WordRows
                 continue;
             }
 
-            var at = Find(text, spoken, position);
+            var at = Find(text, spoken, position, unspaced);
             if (at < 0)
             {
                 // The rows don't follow the text, so they can't place it.
@@ -39,12 +42,15 @@ internal static class WordRows
                 return result;
             }
 
+            // An opening mark that has no row of its own belongs to the word after it.
+            var end = at + spoken.Length;
+            at = OpeningStart(text, position, at);
             AddGap(result, text, position, at, previousEnd, word.StartMs, group);
 
             // Without spaces, the model can return a whole passage as one word. Its sentences are
             // split here, with times estimated inside the word's own.
-            Add(result, text, at, at + spoken.Length, word.StartMs, word.EndMs, group, estimated: false);
-            position = at + spoken.Length;
+            Add(result, text, at, end, word.StartMs, word.EndMs, group, estimated: false);
+            position = end;
             previousEnd = word.EndMs;
         }
 
@@ -52,13 +58,28 @@ internal static class WordRows
         return result;
     }
 
-    // Prefers a match at the start of a word, so a short word isn't found inside an untimed one.
-    private static int Find(string text, string word, int from)
+    private static int OpeningStart(string text, int first, int at)
+    {
+        var start = at;
+        while (start > first && (Openers.Contains(text[start - 1]) || (text[start - 1] == '"' && (start - 1 == 0 || char.IsWhiteSpace(text[start - 2])))))
+        {
+            start--;
+        }
+
+        return start;
+    }
+
+    // Prefers a whole word, so a short word isn't found inside an untimed one. Text without spaces
+    // has no whole words, and its rows follow each other, so the next match is the right one.
+    private static int Find(string text, string word, int from, bool unspaced)
     {
         var first = -1;
         for (var at = text.IndexOf(word, from, StringComparison.Ordinal); at >= 0; at = at + 1 < text.Length ? text.IndexOf(word, at + 1, StringComparison.Ordinal) : -1)
         {
-            if (at == from || char.IsWhiteSpace(text[at - 1]))
+            var next = at + word.Length;
+            if (unspaced
+                || ((at == 0 || !char.IsLetterOrDigit(text[at - 1]) || !char.IsLetterOrDigit(word[0]))
+                    && (next == text.Length || !char.IsLetterOrDigit(text[next]) || !char.IsLetterOrDigit(word[^1]))))
             {
                 return at;
             }
@@ -86,15 +107,19 @@ internal static class WordRows
 
         // Before the first timed word or after the last one, the segment can hold silence, so the
         // text stays next to its neighbor for about as long as saying it takes.
-        endMs = Math.Max(startMs, endMs);
         var spokenMs = gap.Sum(character => char.IsWhiteSpace(character) ? 0 : TextJoining.IsChineseOrJapanese(character) ? 200L : 80L);
-        if (last == text.Length && result.Count > 0)
+        if (last == text.Length)
         {
-            endMs = Math.Min(endMs, startMs + spokenMs);
+            endMs = Math.Max(startMs, result.Count > 0 ? Math.Min(endMs, startMs + spokenMs) : endMs);
         }
-        else if (first == 0 && last < text.Length)
+        else
         {
-            startMs = Math.Max(startMs, endMs - spokenMs);
+            // Rows can overlap by a few milliseconds; the estimate never starts after the next word.
+            startMs = Math.Min(startMs, endMs);
+            if (first == 0)
+            {
+                startMs = Math.Max(startMs, endMs - spokenMs);
+            }
         }
 
         Add(result, text, first, last, startMs, endMs, group, estimated: true);
@@ -129,8 +154,13 @@ internal static class WordRows
 
                 start = i + 1;
             }
-            else if (Breaks.Contains(text[i]) && i + 1 < last && char.IsLetterOrDigit(text[i + 1]))
+            else if (Breaks.Contains(text[i]))
             {
+                while (i + 1 < last && (Breaks.Contains(text[i + 1]) || Closers.Contains(text[i + 1])))
+                {
+                    i++;
+                }
+
                 pieces.Add((start, i + 1));
                 start = i + 1;
             }

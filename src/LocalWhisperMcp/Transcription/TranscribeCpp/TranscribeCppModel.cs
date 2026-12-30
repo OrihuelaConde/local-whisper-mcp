@@ -21,7 +21,8 @@ internal sealed class TranscribeCppModel : ISpeechModel
     private const int LongFormSamples = AudioDecoder.SampleRate * 30;
 
     // The library cuts a decode at 512 tokens, which take more characters than this in most
-    // languages. Speech stays under it: a segment lasts up to 35 s, about 700 characters.
+    // languages. Speech stays under it: a segment lasts up to 35 s, about 700 characters. A Chinese
+    // or Japanese character takes about one token, so it counts as two and a half.
     private const int TruncatedLength = 1000;
 
     private readonly ILogger logger;
@@ -143,11 +144,12 @@ internal sealed class TranscribeCppModel : ISpeechModel
 
     /// <summary>Finds the segments whose decode ran out of output budget, which the library reports only for the whole run.</summary>
     /// <param name="texts">The text of each segment.</param>
-    /// <returns>The indexes of the segment with the longest text, and of any other with more text than speech fills.</returns>
+    /// <returns>The indexes of the segments with more text than speech fills, or of the longest one if there are none.</returns>
     internal static IReadOnlyCollection<int> FindTruncated(IReadOnlyList<string> texts)
     {
-        var longest = texts.Count == 0 ? 0 : texts.Max(text => text.Length);
-        return [.. Enumerable.Range(0, texts.Count).Where(i => texts[i].Length == longest || texts[i].Length >= TruncatedLength)];
+        double[] lengths = [.. texts.Select(text => text.Sum(character => TextJoining.IsChineseOrJapanese(character) ? 2.5 : 1))];
+        var threshold = Math.Min(TruncatedLength, lengths.DefaultIfEmpty().Max());
+        return [.. Enumerable.Range(0, lengths.Length).Where(i => lengths[i] >= threshold)];
     }
 
     /// <inheritdoc/>
@@ -221,23 +223,37 @@ internal sealed class TranscribeCppModel : ISpeechModel
     // Opens the model on the first backend that has room for both the weights and a session.
     private void Open(int[] requests)
     {
-        for (var i = 0; ; i++)
+        TranscribeCppException? last = null;
+        foreach (var request in requests)
         {
+            if (!Native.transcribe_backend_available(request))
+            {
+                if (request != Native.BackendCpu)
+                {
+                    logger.LogWarning("transcribe.cpp has no {Backend} device on this computer; trying the next backend.", request == Native.BackendVulkan ? "Vulkan" : "GPU");
+                }
+
+                continue;
+            }
+
             try
             {
-                OpenOn(requests[i..]);
+                OpenOn(request);
                 return;
             }
-            catch (TranscribeCppException exception) when (exception.Status is Native.ErrorBackend or Native.ErrorOutOfMemory && i + 1 < requests.Length)
+            catch (TranscribeCppException exception)
             {
-                logger.LogWarning("{Message} Trying the next backend.", exception.Message);
+                last = exception;
+                logger.LogWarning("{Model} couldn't open on the {Backend} backend: {Message}", name, request == Native.BackendCpu ? "CPU" : "GPU", exception.Message);
             }
         }
+
+        throw last ?? new TranscribeCppException("transcribe.cpp has no backend that can run the model.");
     }
 
-    private unsafe void OpenOn(int[] requests)
+    private unsafe void OpenOn(int request)
     {
-        model = Load(requests);
+        model = Load(request);
         try
         {
             Native.Capabilities capabilities;
@@ -290,42 +306,21 @@ internal sealed class TranscribeCppModel : ISpeechModel
         }
     }
 
-    private unsafe nint Load(int[] requests)
+    private unsafe nint Load(int request)
     {
-        var path = TranscribeCppLibrary.Utf8(ModelPath);
-        TranscribeCppException? last = null;
-        foreach (var request in requests)
+        Native.ModelLoadParams parameters;
+        Native.transcribe_model_load_params_init(&parameters);
+        parameters.Backend = request;
+        nint loaded;
+        int status;
+        fixed (byte* file = TranscribeCppLibrary.Utf8(ModelPath))
         {
-            if (!Native.transcribe_backend_available(request))
-            {
-                if (request != Native.BackendCpu)
-                {
-                    logger.LogWarning("transcribe.cpp has no {Backend} device on this computer; trying the next backend.", request == Native.BackendVulkan ? "Vulkan" : "GPU");
-                }
-
-                continue;
-            }
-
-            Native.ModelLoadParams parameters;
-            Native.transcribe_model_load_params_init(&parameters);
-            parameters.Backend = request;
-            nint loaded;
-            int status;
-            fixed (byte* file = path)
-            {
-                status = Native.transcribe_model_load_file(file, &parameters, &loaded);
-            }
-
-            if (status == Native.Ok && loaded != 0)
-            {
-                return loaded;
-            }
-
-            last = new TranscribeCppException($"transcribe.cpp couldn't load {Path.GetFileName(ModelPath)}: {Native.Describe(status)}.", status);
-            logger.LogWarning("{Message} Trying the next backend.", last.Message);
+            status = Native.transcribe_model_load_file(file, &parameters, &loaded);
         }
 
-        throw last ?? new TranscribeCppException("transcribe.cpp has no backend that can run the model.");
+        return status == Native.Ok && loaded != 0
+            ? loaded
+            : throw new TranscribeCppException($"transcribe.cpp couldn't load {Path.GetFileName(ModelPath)}: {Native.Describe(status)}.", status);
     }
 
     private unsafe DecodeRun Decode(float[] samples, long startMs, long endMs, byte[]? language, CancellationToken cancellationToken)

@@ -110,6 +110,44 @@ public sealed class CohereTranscribeTests
     }
 
     [Fact]
+    public void An_opening_mark_without_a_time_goes_with_the_word_after_it()
+    {
+        var spanish = WordRows.Complete("Hola. ¿Cómo estás?", [Word("Hola.", 0, 500), Word("Cómo", 600, 900), Word("estás?", 900, 1_200)], new TimedSpan(0, 2_000), 0);
+        var english = WordRows.Complete("Hello. \"World\".", [Word("Hello.", 0, 500), Word("World", 600, 900)], new TimedSpan(0, 2_000), 0);
+        var japanese = WordRows.Complete("今日は。「明日は？」", [Word("今日は。", 0, 500), Word("明日は", 600, 900)], new TimedSpan(0, 2_000), 0);
+
+        Assert.Equal(["Hola.", "¿Cómo estás?"], SegmentBuilder.Build(spanish).Select(segment => segment.Text));
+        Assert.Equal(["Hello.", "\"World\"."], SegmentBuilder.Build(english).Select(segment => segment.Text));
+        Assert.Equal(["今日は。", "「明日は？」"], SegmentBuilder.Build(japanese).Select(segment => segment.Text));
+    }
+
+    [Fact]
+    public void A_short_word_isnt_found_at_the_start_of_an_untimed_one()
+    {
+        var words = WordRows.Complete("Voy al parque (a) casa", [Word("Voy", 0, 200), Word("a", 2_000, 2_100), Word("casa", 2_200, 2_500)], new TimedSpan(0, 3_000), 0);
+
+        Assert.Equal("Voy al parque (a) casa", Assert.Single(SegmentBuilder.Build(words)).Text);
+        Assert.Equal(2_200, words[^1].StartMs);
+        Assert.Contains(words, word => word.Text == "al" && word.Estimated);
+    }
+
+    [Fact]
+    public void Quoted_sentences_without_spaces_are_split_after_their_closing_marks()
+    {
+        var segments = SegmentBuilder.Build(WordRows.Complete("彼は言った。「今日は晴れ。」明日は雨。", [], new TimedSpan(0, 30_000), 0));
+
+        Assert.Equal(["彼は言った。", "「今日は晴れ。」", "明日は雨。"], segments.Select(segment => segment.Text));
+    }
+
+    [Fact]
+    public void Estimated_times_never_pass_the_next_word()
+    {
+        var words = WordRows.Complete("Uno. Dos y tres", [Word("Dos", 9_900, 11_000), Word("tres", 10_900, 11_500)], new TimedSpan(10_000, 20_000), 0);
+
+        Assert.All(words.Zip(words.Skip(1)), pair => Assert.True(pair.First.StartMs <= pair.Second.StartMs));
+    }
+
+    [Fact]
     public void Korean_keeps_its_spaces()
     {
         var words = WordRows.Complete("안녕하세요 여러분.", [Word("안녕하세요", 0, 500), Word("여러분.", 600, 900)], new TimedSpan(0, 1_000), 0);
@@ -137,6 +175,7 @@ public sealed class CohereTranscribeTests
     {
         Assert.Equal([1], TranscribeCppModel.FindTruncated([new string('a', 500), new string('a', 800), "hola"]));
         Assert.Equal([0, 2], TranscribeCppModel.FindTruncated([new string('a', 1_100), new string('a', 700), new string('a', 2_000)]));
+        Assert.Equal([1], TranscribeCppModel.FindTruncated([new string('a', 700), new string('の', 550)]));
         Assert.Empty(TranscribeCppModel.FindTruncated([]));
     }
 
@@ -163,6 +202,24 @@ public sealed class CohereTranscribeTests
         Assert.Equal([(0L, 90_000L), (30_000L, 45_000L), (45_000L, 60_000L)], calls);
         Assert.Equal(["uno.", "parte2", "parte3", "tres."], words.Select(word => word.Text));
         Assert.Single(signals);
+    }
+
+    [Fact]
+    public void A_truncated_segment_before_a_silence_is_cut_inside_its_own_audio()
+    {
+        // The library leaves out the pieces without text, so nothing follows the only segment.
+        var calls = new List<(long Start, long End)>();
+        LoopGuard.Transcribe(
+            (start, end) =>
+            {
+                calls.Add((start, end));
+                return end - start > 60_000
+                    ? new DecodeRun([Word("x", 0, 35_000) with { Estimated = true }], [], [new TimedSpan(0, 35_000)], true) { TruncatedSegments = [0] }
+                    : new DecodeRun([], [], [], false);
+            },
+            300_000);
+
+        Assert.Equal([(0L, 300_000L), (0L, 17_500L), (17_500L, 35_000L)], calls);
     }
 
     [Fact]

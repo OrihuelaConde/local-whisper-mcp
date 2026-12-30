@@ -24,6 +24,10 @@ version's section as its release notes.
 - A model on transcribe.cpp that runs out of GPU memory falls back to the CPU.
 - Transcripts in Chinese and Japanese have no spaces between segments in the `txt` format.
 
+### Fixed
+
+- The log no longer includes the phrase that a repetition loop repeated, only its length.
+
 ## [1.2.0] - 2026-11-10
 
 ### Added

@@ -129,7 +129,11 @@ internal static class LoopGuard
         // next one starts, or at the end of the stretch, not where its words end.
         // Times can run past the stretch by a few samples, so the bounds are kept in order.
         var segmentStart = stuck < 0 ? startMs : Math.Clamp(segments[stuck].StartMs, startMs, endMs);
-        var segmentEnd = Math.Max(segmentStart, stuck >= 0 && stuck + 1 < segments.Count ? Math.Min(segments[stuck + 1].StartMs, endMs) : endMs);
+        // A model that times words and not tokens is the exception: its segments end where the audio
+        // of their decode does.
+        var segmentEnd = signal.CutInMiddle && stuck >= 0
+            ? Math.Clamp(segments[stuck].EndMs, segmentStart, endMs)
+            : Math.Max(segmentStart, stuck >= 0 && stuck + 1 < segments.Count ? Math.Min(segments[stuck + 1].StartMs, endMs) : endMs);
         var at = Math.Clamp(signal.AtMs, segmentStart, segmentEnd);
 
         // Times that were estimated from the text can't say where the loop starts in the audio.
@@ -208,7 +212,7 @@ internal static class LoopGuard
                 {
                     // An estimated time only names the segment, whose own span is real.
                     var estimated = words[i].Estimated && words[i].Group < segments.Count;
-                    return new LoopSignal(words[i].StartMs, $"\"{string.Join(' ', words.Skip(i).Take(size).Select(word => word.Text))}\" {repeats} times in a row")
+                    return new LoopSignal(words[i].StartMs, $"a phrase of {size} words {repeats} times in a row")
                     {
                         PileUpMs = estimated ? segments[words[i].Group].StartMs : words[i].StartMs,
                         CutInMiddle = estimated,
