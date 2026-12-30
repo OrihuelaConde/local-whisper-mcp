@@ -96,14 +96,16 @@ return 0;
 
 static string Usage() =>
     $"""
-    {ServerInfo.Name} {ServerInfo.Version}: an MCP server that transcribes audio locally with Whisper or Parakeet.
+    {ServerInfo.Name} {ServerInfo.Version}: an MCP server that transcribes audio locally with Whisper, Parakeet, or Cohere
+    Transcribe.
 
     Usage:
       {ServerInfo.Name} [--allowed-roots DIR...]
                                            Run the MCP server over stdio. The folders replace
                                            LOCAL_WHISPER_ALLOWED_ROOTS.
       {ServerInfo.Name} download [MODEL]   Download a model, and the VAD model for a Whisper model. MODEL defaults
-                                           to {ServerSettings.DefaultModelName}; parakeet-ultra runs on transcribe.cpp.
+                                           to {ServerSettings.DefaultModelName}; parakeet-ultra and
+                                           cohere-transcribe-2 run on transcribe.cpp.
       {ServerInfo.Name} --version          Print the version.
 
     Settings come from environment variables: LOCAL_WHISPER_MODELS_DIR, LOCAL_WHISPER_MODEL,

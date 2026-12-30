@@ -7,6 +7,23 @@ version's section as its release notes.
 
 ## [Unreleased]
 
+### Added
+
+- Cohere Transcribe 2 as an optional model: `model: "cohere-transcribe-2"` in `transcribe`, or
+  `LOCAL_WHISPER_MODEL=cohere-transcribe-2` to make it the default. In our tests it made the fewest
+  errors on general Spanish, on English, and on long recordings. It covers 14 languages (ar, de,
+  el, en, es, fr, it, ja, ko, nl, pl, pt, vi, zh), ignores `hints` and `vad`, and tends to turn
+  Rioplatense voseo into tú forms. The server downloads its 2.35 GB file on first use, with a
+  pinned SHA-256. It uses about 4 GB of GPU memory. Whisper stays the default.
+- The skill tells Claude when `cohere-transcribe-2` fits: the user asks for it, or for the best
+  accuracy, on a computer with a GPU.
+
+### Changed
+
+- transcribe.cpp goes from 0.4.1 to 0.6.0.
+- A model on transcribe.cpp that runs out of GPU memory falls back to the CPU.
+- Transcripts in Chinese and Japanese have no spaces between segments in the `txt` format.
+
 ## [1.2.0] - 2026-11-10
 
 ### Added

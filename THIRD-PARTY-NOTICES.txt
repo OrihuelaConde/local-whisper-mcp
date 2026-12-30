@@ -38,6 +38,11 @@ software:
   converted to GGUF by the transcribe.cpp authors, from
   https://huggingface.co/handy-computer/parakeet-ultra-gguf, Creative Commons
   Attribution 4.0 (CC-BY-4.0): https://creativecommons.org/licenses/by/4.0/
+- Cohere Transcribe 2, by Cohere and Cohere Labs
+  (https://huggingface.co/CohereLabs/cohere-transcribe-2.0), converted to GGUF
+  by the transcribe.cpp authors, from
+  https://huggingface.co/handy-computer/cohere-transcribe-2.0-gguf, Apache
+  License 2.0: https://www.apache.org/licenses/LICENSE-2.0
 
 
 ================================================================================

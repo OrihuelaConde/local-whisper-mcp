@@ -48,14 +48,14 @@
   </Target>
 
   <!--
-    transcribe.cpp, which runs Parakeet models, has no NuGet package. Its Python wheels ship the
+    transcribe.cpp, which runs the Parakeet and Cohere Transcribe models, has no NuGet package. Its Python wheels ship the
     native library and its backend modules as built by its authors, so the build downloads the
     wheel of the target RID once, checks it against the SHA-256 that PyPI lists, and copies its
     libraries to runtimes/transcribe/<rid>/. They load each other from that folder ($ORIGIN on
     Linux, @loader_path on macOS), so they stay together. The server checks the version at run
     time, so a new version means changing these properties and Native.SupportedVersion together.
     A build without a RID uses the SDK's own. A RID without a wheel, such as win-arm64, builds
-    without the libraries, and a Parakeet model there reports that this build doesn't include them.
+    without the libraries, and those models there report that this build doesn't include them.
   -->
   <PropertyGroup>
     <TranscribeCppVersion>0.6.0</TranscribeCppVersion>
@@ -100,9 +100,9 @@
     <TranscribeCppCache>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(BaseIntermediateOutputPath)', 'transcribe-cpp', '$(TranscribeCppVersion)', '$(TranscribeCppRid)'))</TranscribeCppCache>
   </PropertyGroup>
 
-  <!-- An offline build can leave Parakeet out with -p:TranscribeCppSkip=true. -->
+  <!-- An offline build can leave transcribe.cpp out with -p:TranscribeCppSkip=true. -->
   <Target Name="ReportSkippedTranscribeCpp" BeforeTargets="AssignTargetPaths" Condition="'$(TranscribeCppSkip)' == 'true' and '$(TranscribeCppWheelUrl)' != ''">
-    <Warning Text="TranscribeCppSkip is true, so this build leaves out transcribe.cpp for $(_TranscribeCppTarget), and Parakeet models won't run on it." />
+    <Warning Text="TranscribeCppSkip is true, so this build leaves out transcribe.cpp for $(_TranscribeCppTarget), and Parakeet and Cohere Transcribe models won't run on it." />
   </Target>
 
   <Target Name="AddTranscribeCppRuntime" BeforeTargets="AssignTargetPaths" AfterTargets="KeepWhisperRuntimesOfTargetPlatform" Condition="'$(TranscribeCppRid)' != ''">
@@ -117,7 +117,7 @@
     <!-- The download lands under a temporary name, so an interrupted one is never taken for the wheel. -->
     <Delete Files="$(_TranscribeCppPartial)" Condition="!Exists('$(_TranscribeCppWheel)')" />
     <DownloadFile SourceUrl="$(TranscribeCppWheelUrl)" DestinationFolder="$(TranscribeCppCache)" DestinationFileName="$(_TranscribeCppWheelName).download" Retries="3" ContinueOnError="true" Condition="!Exists('$(_TranscribeCppWheel)')" />
-    <Error Condition="!Exists('$(_TranscribeCppWheel)') and !Exists('$(_TranscribeCppPartial)')" Text="Couldn't download the transcribe.cpp wheel from $(TranscribeCppWheelUrl). Check the network connection, or build with -p:TranscribeCppSkip=true to leave Parakeet out of this build." />
+    <Error Condition="!Exists('$(_TranscribeCppWheel)') and !Exists('$(_TranscribeCppPartial)')" Text="Couldn't download the transcribe.cpp wheel from $(TranscribeCppWheelUrl). Check the network connection, or build with -p:TranscribeCppSkip=true to leave transcribe.cpp out of this build." />
     <Move SourceFiles="$(_TranscribeCppPartial)" DestinationFiles="$(_TranscribeCppWheel)" Condition="!Exists('$(_TranscribeCppWheel)')" />
 
     <GetFileHash Files="$(_TranscribeCppWheel)" Algorithm="SHA256">
