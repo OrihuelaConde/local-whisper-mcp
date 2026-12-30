@@ -88,6 +88,11 @@ foreach (var warning in warnings)
     logger.LogWarning("{Warning}", warning);
 }
 
+if (!PowerThrottling.Disable())
+{
+    logger.LogInformation("Windows didn't accept the request to run at full speed, so transcriptions on the CPU can be slower.");
+}
+
 Inbox.Prepare(settings.InboxDirectory, logger);
 
 logger.LogInformation(

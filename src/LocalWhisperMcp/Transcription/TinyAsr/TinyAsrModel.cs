@@ -14,12 +14,12 @@ namespace LocalWhisperMcp;
 /// </remarks>
 internal sealed class TinyAsrModel : ISpeechModel
 {
-    /// <summary>The most threads the library gets.</summary>
-    /// <remarks>
-    /// Each step waits for its slowest thread, so on processors that mix fast and slow cores more
-    /// threads can be slower. Its authors measured no gain past the fastest cores.
-    /// </remarks>
-    internal const int MaxThreads = 4;
+    // Each step waits for its slowest thread, so threads on slow cores or on two halves of one core can
+    // cost more than they add. Four is the best count when the system places the threads as it likes.
+    private const int DefaultMaxThreads = 4;
+
+    // With power throttling off, Windows keeps the threads on the fast cores, and up to this many help.
+    private const int FullSpeedMaxThreads = 8;
 
     // The library decodes pieces of up to 20 s, so chunks of this length keep its buffer short and
     // let a cancellation or a progress report through between pieces.
@@ -34,7 +34,7 @@ internal sealed class TinyAsrModel : ISpeechModel
 
     /// <summary>Initializes a new instance of the <see cref="TinyAsrModel"/> class and loads the pack.</summary>
     /// <param name="modelPath">The path to the pack, a <c>.tzf.gz</c> file.</param>
-    /// <param name="threads">The number of CPU threads to use, up to <see cref="MaxThreads"/>.</param>
+    /// <param name="threads">The number of CPU threads to use, up to what <see cref="GetMaxThreads"/> returns.</param>
     /// <param name="logger">The logger for load events.</param>
     /// <exception cref="TinyAsrException">The library, the pack, or the VAD model couldn't load.</exception>
     public unsafe TinyAsrModel(string modelPath, int threads, ILogger logger)
@@ -55,7 +55,7 @@ internal sealed class TinyAsrModel : ISpeechModel
             throw new TinyAsrException($"tinyasr couldn't load {Path.GetFileName(modelPath)}: {TinyAsrLibrary.ReadString(error)}.");
         }
 
-        var used = Math.Clamp(threads, 1, MaxThreads);
+        var used = Math.Clamp(threads, 1, GetMaxThreads(PowerThrottling.IsDisabled, Environment.ProcessorCount));
         library.SetThreads(models, (uint)used);
         logger.LogDebug("tinyasr loaded {Model} with {Threads} threads.", name, used);
     }
@@ -102,6 +102,13 @@ internal sealed class TinyAsrModel : ISpeechModel
             models = 0;
         }
     }
+
+    /// <summary>Gets the most threads that make the library faster.</summary>
+    /// <param name="fullSpeed">Whether Windows runs the process at full speed.</param>
+    /// <param name="processors">The number of logical processors.</param>
+    /// <returns>Four, or up to eight at full speed on processors with more than eight logical processors.</returns>
+    internal static int GetMaxThreads(bool fullSpeed, int processors) =>
+        fullSpeed ? Math.Clamp(processors / 2, DefaultMaxThreads, FullSpeedMaxThreads) : DefaultMaxThreads;
 
     /// <summary>Reads the words of one piece from the library's JSON.</summary>
     /// <param name="json">An array of <c>{"text","start","end","join"}</c>, with times in seconds.</param>

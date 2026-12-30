@@ -78,6 +78,22 @@ public sealed class TinyAsrTests
         Assert.Equal(["ggml-base.bin"], ModelDownloadCommand.GetFileNames("base", "es"));
     }
 
+    [Theory]
+    [InlineData(false, 20, 4)]
+    [InlineData(true, 20, 8)]
+    [InlineData(true, 12, 6)]
+    [InlineData(true, 8, 4)]
+    [InlineData(true, 2, 4)]
+    public void More_threads_need_full_speed_and_enough_processors(bool fullSpeed, int processors, int expected) =>
+        Assert.Equal(expected, TinyAsrModel.GetMaxThreads(fullSpeed, processors));
+
+    [Fact]
+    public void Turning_power_throttling_off_works_on_every_system()
+    {
+        Assert.True(PowerThrottling.Disable());
+        Assert.Equal(OperatingSystem.IsWindows(), PowerThrottling.IsDisabled);
+    }
+
     [Fact]
     public void Words_are_read_from_the_librarys_json()
     {

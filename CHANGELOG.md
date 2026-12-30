@@ -29,6 +29,8 @@ version's section as its release notes.
 
 - The build compiles TinyASR's library from a pinned commit with Cargo, so publishing the server
   requires Rust 1.85 or later. `-p:TinyAsrSkip=true` leaves TinyASR out.
+- On Windows, the server asks to run at full speed, because Windows can slow down a process without
+  a window. In a test with that mode forced, TinyASR took about six times longer.
 - transcribe.cpp goes from 0.4.1 to 0.6.0.
 - A model on transcribe.cpp that runs out of GPU memory falls back to the CPU.
 - Transcripts in Chinese and Japanese have no spaces between segments in the `txt` format.
