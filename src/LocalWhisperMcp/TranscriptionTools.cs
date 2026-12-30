@@ -29,7 +29,7 @@ internal sealed class TranscriptionTools
     /// <returns>The transcript in the requested format.</returns>
     [McpServerTool(Name = "transcribe", Title = "Transcribe audio", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description(
-        "Transcribes an audio or video file on this computer with Whisper, or with Parakeet or TinyASR when the model is parakeet-ultra or tinyasr. The audio never leaves the computer. " +
+        "Transcribes an audio or video file on this computer with Whisper, or with Parakeet, Cohere Transcribe, or TinyASR when the model is parakeet-ultra, cohere-transcribe-2, or tinyasr. The audio never leaves the computer. " +
         "Reads WAV, Ogg Opus (WhatsApp and Telegram voice notes), and MP3; other formats, such as M4A, need ffmpeg. " +
         "The file must be in the inbox folder or in one of the allowed folders that the status tool lists. " +
         "To transcribe a file that isn't on this computer yet, such as a chat attachment, copy it into the inbox: " +
@@ -39,11 +39,11 @@ internal sealed class TranscriptionTools
         ILogger<TranscriptionTools> logger,
         IProgress<ProgressNotificationValue> progress,
         [Description("Absolute path to the audio file.")] string path,
-        [Description("Speech model. Omit it to use the server default, which suits almost every case. Whisper models, such as large-v3-turbo-q8_0 or base, cover about 100 languages and read hints. parakeet-ultra is several times faster, above all without a GPU, and makes fewer errors on long or noisy recordings, but it covers only 25 European languages and ignores hints; pass it when the user asks for it, or for audio in one of those languages with no hints to pass when the computer has no GPU, the recording is long, or it has background noise. tinyasr is the smallest and fastest, on the CPU alone with downloads of about 40 MB per language group and about 75 languages, but it makes about twice as many errors and ignores hints; pass it when the user asks for it, or puts speed or a small download before accuracy.")] string? model = null,
+        [Description("Speech model. Omit it to use the server default, which suits almost every case. Whisper models, such as large-v3-turbo-q8_0 or base, cover about 100 languages and read hints. parakeet-ultra is several times faster, above all without a GPU, and makes fewer errors on long or noisy recordings, but it covers only 25 European languages and ignores hints; pass it when the user asks for it, or for audio in one of those languages with no hints to pass when the computer has no GPU, the recording is long, or it has background noise. cohere-transcribe-2 makes the fewest errors on general speech and long recordings in its 14 languages (ar, de, el, en, es, fr, it, ja, ko, nl, pl, pt, vi, zh), but it's a 2.35 GB download, needs about 4 GB of GPU memory, is slow without a GPU next to parakeet-ultra, and ignores hints; pass it only when the user asks for it or for the best accuracy, and never for speech with voseo, such as Rioplatense Spanish, which it tends to rewrite with tú forms. tinyasr is the smallest and fastest, on the CPU alone with downloads of about 40 MB per language group and about 75 languages, but it makes about twice as many errors and ignores hints; pass it when the user asks for it, or puts speed or a small download before accuracy.")] string? model = null,
         [Description("Language of the audio as a code such as en or es, or auto to detect it. Omit it to use the server default.")] string? language = null,
         [Description("Output: txt for plain text, srt for subtitles, or json for segments with start and end times in seconds.")] string format = "txt",
-        [Description("Voice activity detection, which skips silence and noise, for Whisper models. Omit it: the server turns it on for clean recordings, where it keeps timestamps exact, and off when background noise could hide quiet speech from it. Pass false if speech goes missing, or true to force it. Parakeet and TinyASR models find the speech themselves and ignore it.")] bool? vad = null,
-        [Description("Names and terms that are likely to be said in this audio, spelled the way the transcript should write them: people, places, companies, products, or jargon. Whisper uses them as a spelling guide; Parakeet and TinyASR models ignore them. Pass only names that the user, the conversation, or the file name already gave, up to 120 characters in all (about eight names), the ones most likely to be misspelled first. Omit it when no names are known: a list of names that the audio doesn't contain can make short recordings slightly worse.")] string[]? hints = null,
+        [Description("Voice activity detection, which skips silence and noise, for Whisper models. Omit it: the server turns it on for clean recordings, where it keeps timestamps exact, and off when background noise could hide quiet speech from it. Pass false if speech goes missing, or true to force it. parakeet-ultra, cohere-transcribe-2, and tinyasr find the speech themselves and ignore it.")] bool? vad = null,
+        [Description("Names and terms that are likely to be said in this audio, spelled the way the transcript should write them: people, places, companies, products, or jargon. Whisper uses them as a spelling guide; parakeet-ultra, cohere-transcribe-2, and tinyasr ignore them. Pass only names that the user, the conversation, or the file name already gave, up to 120 characters in all (about eight names), the ones most likely to be misspelled first. Omit it when no names are known: a list of names that the audio doesn't contain can make short recordings slightly worse.")] string[]? hints = null,
         CancellationToken cancellationToken = default)
     {
         var settings = host.Settings;
@@ -89,7 +89,7 @@ internal sealed class TranscriptionTools
 
         if (engine == SpeechEngine.TranscribeCpp && !TranscribeCpp.TranscribeCppLibrary.IsInstalled)
         {
-            // Checked before the download, which would fetch 740 MB that this build can't use.
+            // Checked before the download, which would fetch up to 2.35 GB that this build can't use.
             throw new McpException(
                 $"Local Whisper can't run {modelName} here: the transcribe.cpp libraries for {TranscribeCpp.TranscribeCppLibrary.RuntimeIdentifier} aren't in {TranscribeCpp.TranscribeCppLibrary.Directory}. " +
                 $"Reinstall Local Whisper from the latest release for this system, or use a Whisper model, such as {ServerSettings.DefaultModelName}.");
@@ -222,7 +222,7 @@ internal sealed class TranscriptionTools
         "A deleted model downloads again the next time a transcription needs it. Confirm with the user before calling it.")]
     public static async Task<string> DeleteModelsAsync(
         WhisperHost host,
-        [Description("Models to delete, such as base, large-v3-turbo-q5_0, or parakeet-ultra; tinyasr deletes all its language packs. Omit it to delete all of them.")] string[]? models = null)
+        [Description("Models to delete, such as base, parakeet-ultra, or cohere-transcribe-2; tinyasr deletes all its language packs. Omit it to delete all of them.")] string[]? models = null)
     {
         IReadOnlyList<string> fileNames;
         if (models is { Length: > 0 })

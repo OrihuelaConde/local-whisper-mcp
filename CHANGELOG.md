@@ -9,6 +9,12 @@ version's section as its release notes.
 
 ### Added
 
+- Cohere Transcribe 2 as an optional model: `model: "cohere-transcribe-2"` in `transcribe`, or
+  `LOCAL_WHISPER_MODEL=cohere-transcribe-2` to make it the default. In our tests it made the fewest
+  errors on general Spanish, on English, and on long recordings. It covers 14 languages (ar, de,
+  el, en, es, fr, it, ja, ko, nl, pl, pt, vi, zh), ignores `hints` and `vad`, and tends to turn
+  Rioplatense voseo into tú forms. The server downloads its 2.35 GB file on first use, with a
+  pinned SHA-256. It uses about 4 GB of GPU memory. Whisper stays the default.
 - TinyASR as an optional engine: `model: "tinyasr"` in `transcribe`, or
   `LOCAL_WHISPER_MODEL=tinyasr` to make it the default, transcribes with Telegram's TinyASR through
   its own library. It's for computers without a capable GPU: it runs only on the CPU, it's faster
@@ -16,11 +22,20 @@ version's section as its release notes.
   twice as many errors as the default Whisper model, so Whisper stays the default. It covers about
   75 languages, detects the language, and ignores `hints` and `vad`. The server downloads only the
   model for the language of the audio, from a pinned commit and with a pinned SHA-256.
+- The skill tells Claude when `cohere-transcribe-2` fits: the user asks for it, or for the best
+  accuracy, on a computer with a GPU.
 
 ### Changed
 
 - The build compiles TinyASR's library from a pinned commit with Cargo, so publishing the server
   requires Rust 1.85 or later. `-p:TinyAsrSkip=true` leaves TinyASR out.
+- transcribe.cpp goes from 0.4.1 to 0.6.0.
+- A model on transcribe.cpp that runs out of GPU memory falls back to the CPU.
+- Transcripts in Chinese and Japanese have no spaces between segments in the `txt` format.
+
+### Fixed
+
+- The log no longer includes the phrase that a repetition loop repeated, only its length.
 
 ## [1.2.0] - 2026-11-10
 

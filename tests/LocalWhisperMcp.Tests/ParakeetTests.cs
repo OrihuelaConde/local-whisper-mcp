@@ -49,12 +49,12 @@ public sealed class ParakeetTests
     [InlineData("en")]
     [InlineData("auto")]
     public void Supported_languages_and_auto_pass(string language) =>
-        ParakeetModel.CheckLanguage(["en", "es"], language, "parakeet-ultra");
+        TranscribeCppModel.CheckLanguage(["en", "es"], language, "parakeet-ultra");
 
     [Fact]
     public void An_unsupported_language_names_the_supported_ones_and_suggests_whisper()
     {
-        var exception = Assert.Throws<ArgumentException>(() => ParakeetModel.CheckLanguage(["es", "en"], "ja", "parakeet-ultra"));
+        var exception = Assert.Throws<ArgumentException>(() => TranscribeCppModel.CheckLanguage(["es", "en"], "ja", "parakeet-ultra"));
 
         Assert.Equal("language", exception.ParamName);
         Assert.StartsWith("parakeet-ultra doesn't support the language 'ja'. It supports en, es.", exception.Message);

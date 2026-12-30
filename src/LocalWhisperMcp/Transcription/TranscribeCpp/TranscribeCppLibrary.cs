@@ -92,7 +92,7 @@ internal static unsafe class TranscribeCppLibrary
     {
         if (!IsInstalled)
         {
-            throw new TranscribeCppException($"This build of Local Whisper doesn't include transcribe.cpp for {RuntimeIdentifier}, so it can't run Parakeet models.");
+            throw new TranscribeCppException($"This build of Local Whisper doesn't include transcribe.cpp for {RuntimeIdentifier}, so it can only run Whisper models.");
         }
 
         NativeLibrary.SetDllImportResolver(typeof(TranscribeCppLibrary).Assembly, Resolve);

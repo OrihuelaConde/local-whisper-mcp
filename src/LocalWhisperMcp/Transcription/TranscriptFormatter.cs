@@ -51,7 +51,7 @@ internal static class TranscriptFormatter
         var builder = new StringBuilder(segments[0].Text);
         for (var i = 1; i < segments.Count; i++)
         {
-            builder.Append(segments[i].Start - segments[i - 1].End >= ParagraphPause ? "\n\n" : " ");
+            builder.Append(segments[i].Start - segments[i - 1].End >= ParagraphPause ? "\n\n" : TextJoining.NeedsSpace(segments[i - 1].Text, segments[i].Text) ? " " : string.Empty);
             builder.Append(segments[i].Text);
         }
 

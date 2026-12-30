@@ -67,7 +67,7 @@
     "model": {
       "type": "string",
       "title": "Whisper model",
-      "description": "Keep \"large-v3-turbo-q8_0\", the best balance of speed and accuracy. Use \"large-v3-turbo-q5_0\" if the GPU is short of memory, or \"base\" on a computer without a GPU. You can also enter any model listed at https://huggingface.co/ggerganov/whisper.cpp/tree/main, by name or by file name. \"parakeet-ultra\" runs Parakeet instead: several times faster, above all without a GPU, and better on long or noisy recordings, but only for 25 European languages and without hints. \"tinyasr\" is the smallest and fastest, for a computer without a GPU: it makes about twice as many errors. The server downloads the model the first time it's used.",
+      "description": "Keep \"large-v3-turbo-q8_0\", the best balance of speed and accuracy. Use \"large-v3-turbo-q5_0\" if the GPU is short of memory, or \"base\" on a computer without a GPU. You can also enter any model listed at https://huggingface.co/ggerganov/whisper.cpp/tree/main, by name or by file name. \"parakeet-ultra\" runs Parakeet instead: several times faster, above all without a GPU, and better on long or noisy recordings, but only for 25 European languages and without hints. \"cohere-transcribe-2\" makes the fewest errors in its 14 languages, but it downloads 2.35 GB, needs a GPU with about 4 GB of free memory to be fast, takes no hints, and tends to turn Rioplatense voseo into tú forms. \"tinyasr\" is the smallest and fastest, for a computer without a GPU: it makes about twice as many errors. The server downloads the model the first time it's used.",
       "required": false,
       "default": "large-v3-turbo-q8_0"
     },

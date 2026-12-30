@@ -5,12 +5,12 @@ using Microsoft.Extensions.Logging;
 
 namespace LocalWhisperMcp;
 
-/// <summary>Holds one Parakeet model loaded in transcribe.cpp and transcribes 16 kHz mono samples with it.</summary>
+/// <summary>Holds one model loaded in transcribe.cpp, Parakeet or Cohere Transcribe, and transcribes 16 kHz mono samples with it.</summary>
 /// <remarks>
-/// The model cuts long audio into segments at pauses by itself, so it needs no VAD, and it takes
-/// no prompt. Every run goes through <see cref="LoopGuard"/>.
+/// These models cut long audio into segments at pauses by themselves, so they need no VAD, and
+/// they take no prompt. Every run goes through <see cref="LoopGuard"/>.
 /// </remarks>
-internal sealed class ParakeetModel : ISpeechModel
+internal sealed class TranscribeCppModel : ISpeechModel
 {
     private const int SamplesPerMs = AudioDecoder.SampleRate / 1000;
 
@@ -20,31 +20,39 @@ internal sealed class ParakeetModel : ISpeechModel
     // The library decodes audio up to this long in one window.
     private const int LongFormSamples = AudioDecoder.SampleRate * 30;
 
+    // The library cuts a decode at 512 tokens, which take more characters than this in most
+    // languages. Speech stays under it: a segment lasts up to 35 s, about 700 characters. A Chinese
+    // or Japanese character takes about one token, so it counts as two and a half.
+    private const int TruncatedLength = 1000;
+
     private readonly ILogger logger;
     private readonly int threads;
+    private readonly string name;
     private HashSet<string> languages = [];
     private bool onCpu;
+    private int timestamps = Native.TimestampsToken;
 
     // One byte that the abort callback reads; the cancellation token sets it.
     private nint abortFlag;
     private nint model;
     private nint session;
 
-    /// <summary>Initializes a new instance of the <see cref="ParakeetModel"/> class and loads the model.</summary>
+    /// <summary>Initializes a new instance of the <see cref="TranscribeCppModel"/> class and loads the model.</summary>
     /// <param name="modelPath">The path to the GGUF model file.</param>
     /// <param name="runtime">The preferred runtime: <c>auto</c>, <c>cpu</c>, <c>vulkan</c>, or <c>cuda</c>.</param>
     /// <param name="threads">The number of CPU threads to use.</param>
     /// <param name="logger">The logger for load events, loop repairs, and the library's messages.</param>
     /// <exception cref="TranscribeCppException">The library or the model couldn't load.</exception>
-    public ParakeetModel(string modelPath, string runtime, int threads, ILogger logger)
+    public TranscribeCppModel(string modelPath, string runtime, int threads, ILogger logger)
     {
         ModelPath = modelPath;
+        name = ModelCatalog.GetModelName(Path.GetFileName(modelPath)) ?? Path.GetFileName(modelPath);
         this.logger = logger;
         this.threads = threads;
         TranscribeCppLibrary.EnsureInitialized(cpuOnly: runtime == "cpu", logger);
         if (runtime == "cuda")
         {
-            logger.LogWarning("Parakeet models don't run on CUDA in this version; using {Backend}, or the CPU if it isn't available.", OperatingSystem.IsMacOS() ? "Metal" : "Vulkan");
+            logger.LogWarning("{Model} doesn't run on CUDA in this version; using {Backend}, or the CPU if it isn't available.", name, OperatingSystem.IsMacOS() ? "Metal" : "Vulkan");
         }
 
         // Every preference ends with the CPU, as Whisper's runtimes do. AUTO picks the best GPU the
@@ -75,7 +83,7 @@ internal sealed class ParakeetModel : ISpeechModel
     public async Task<TranscriptionResult> TranscribeAsync(float[] samples, SpeechRequest request, IProgress<int>? progress, CancellationToken cancellationToken)
     {
         var duration = TimeSpan.FromSeconds(samples.Length / (double)AudioDecoder.SampleRate);
-        CheckLanguage(languages, request.Language, ModelCatalog.GetModelName(Path.GetFileName(ModelPath)) ?? Path.GetFileName(ModelPath));
+        CheckLanguage(languages, request.Language, name);
         if (samples.Length < MinSamples)
         {
             return new TranscriptionResult([], [], duration, null);
@@ -94,16 +102,16 @@ internal sealed class ParakeetModel : ISpeechModel
         {
             words = await RunAsync(samples, duration, language, cancellationToken);
         }
-        catch (TranscribeCppException exception) when (exception.Status == Native.ErrorBackend && !onCpu)
+        catch (TranscribeCppException exception) when (exception.Status is Native.ErrorBackend or Native.ErrorOutOfMemory && !onCpu)
         {
-            // A GPU that fails while it runs, such as a driver reset, leaves the CPU to finish the job.
-            logger.LogWarning(exception, "Parakeet failed on {Device}; loading it on the CPU and transcribing again.", Device);
+            // A GPU that fails while it runs, such as a driver reset or a lack of memory, leaves the CPU to finish the job.
+            logger.LogWarning(exception, "{Model} failed on {Device}; loading it on the CPU and transcribing again.", name, Device);
             Close();
             Open([Native.BackendCpu]);
             words = await RunAsync(samples, duration, language, cancellationToken);
         }
 
-        // Parakeet has no language output, so the json format reports null.
+        // The library doesn't report the language these models hear, so the json format reports null.
         return new TranscriptionResult(SegmentBuilder.Build(words), [new SpeechSpan(TimeSpan.Zero, duration)], duration, null);
     }
 
@@ -121,6 +129,27 @@ internal sealed class ParakeetModel : ISpeechModel
                 $"Use a Whisper model, such as {ServerSettings.DefaultModelName}, for other languages.",
                 "language");
         }
+    }
+
+    /// <summary>Picks the timestamps to ask a model for.</summary>
+    /// <param name="finest">The finest kind the model has.</param>
+    /// <returns>Token timestamps if the model has them, for the loop guard, and word timestamps otherwise.</returns>
+    /// <exception cref="TranscribeCppException">The model doesn't time words.</exception>
+    internal static int ChooseTimestamps(int finest) => finest switch
+    {
+        >= Native.TimestampsToken => Native.TimestampsToken,
+        Native.TimestampsWord => Native.TimestampsWord,
+        _ => throw new TranscribeCppException("The model doesn't give the times of its words, which the server needs."),
+    };
+
+    /// <summary>Finds the segments whose decode ran out of output budget, which the library reports only for the whole run.</summary>
+    /// <param name="texts">The text of each segment.</param>
+    /// <returns>The indexes of the segments with more text than speech fills, or of the longest one if there are none.</returns>
+    internal static IReadOnlyCollection<int> FindTruncated(IReadOnlyList<string> texts)
+    {
+        double[] lengths = [.. texts.Select(text => text.Sum(character => TextJoining.IsChineseOrJapanese(character) ? 2.5 : 1))];
+        var threshold = Math.Min(TruncatedLength, lengths.DefaultIfEmpty().Max());
+        return [.. Enumerable.Range(0, lengths.Length).Where(i => lengths[i] >= threshold)];
     }
 
     /// <inheritdoc/>
@@ -183,17 +212,48 @@ internal sealed class ParakeetModel : ISpeechModel
     {
         if (repaired)
         {
-            logger.LogWarning("Parakeet got stuck at {Seconds:F1} s ({Reason}); transcribing that stretch again in two parts.", signal.AtMs / 1000.0, signal.Reason);
+            logger.LogWarning("{Model} got stuck at {Seconds:F1} s ({Reason}); transcribing that stretch again in two parts.", name, signal.AtMs / 1000.0, signal.Reason);
         }
         else
         {
-            logger.LogWarning("Parakeet got stuck at {Seconds:F1} s ({Reason}) and the stretch can't be split further; keeping the words before it and dropping the rest of that segment.", signal.AtMs / 1000.0, signal.Reason);
+            logger.LogWarning("{Model} got stuck at {Seconds:F1} s ({Reason}) and the stretch can't be split further; {Outcome}.", name, signal.AtMs / 1000.0, signal.Reason, signal.TokensPiledUp ? "keeping the words before it and dropping the rest of that segment" : "keeping its words as they are");
         }
     }
 
-    private unsafe void Open(int[] requests)
+    // Opens the model on the first backend that has room for both the weights and a session.
+    private void Open(int[] requests)
     {
-        model = Load(requests);
+        TranscribeCppException? last = null;
+        foreach (var request in requests)
+        {
+            if (!Native.transcribe_backend_available(request))
+            {
+                if (request != Native.BackendCpu)
+                {
+                    logger.LogWarning("transcribe.cpp has no {Backend} device on this computer; trying the next backend.", request == Native.BackendVulkan ? "Vulkan" : "GPU");
+                }
+
+                continue;
+            }
+
+            try
+            {
+                OpenOn(request);
+                return;
+            }
+            catch (TranscribeCppException exception)
+            {
+                last = exception;
+                logger.LogWarning("{Model} couldn't open on the {Backend} backend: {Message}", name, request == Native.BackendCpu ? "CPU" : "GPU", exception.Message);
+            }
+        }
+
+        throw last ?? new TranscribeCppException("transcribe.cpp has no backend that can run the model.");
+    }
+
+    private unsafe void OpenOn(int request)
+    {
+        model = Load(request);
         try
         {
             Native.Capabilities capabilities;
@@ -206,6 +266,7 @@ internal sealed class ParakeetModel : ISpeechModel
             }
 
             languages = codes;
+            timestamps = ChooseTimestamps(capabilities.MaxTimestampKind);
 
             Native.SessionParams parameters;
             Native.transcribe_session_params_init(&parameters);
@@ -245,42 +306,21 @@ internal sealed class ParakeetModel : ISpeechModel
         }
     }
 
-    private unsafe nint Load(int[] requests)
+    private unsafe nint Load(int request)
     {
-        var path = TranscribeCppLibrary.Utf8(ModelPath);
-        TranscribeCppException? last = null;
-        foreach (var request in requests)
+        Native.ModelLoadParams parameters;
+        Native.transcribe_model_load_params_init(&parameters);
+        parameters.Backend = request;
+        nint loaded;
+        int status;
+        fixed (byte* file = TranscribeCppLibrary.Utf8(ModelPath))
         {
-            if (!Native.transcribe_backend_available(request))
-            {
-                if (request != Native.BackendCpu)
-                {
-                    logger.LogWarning("transcribe.cpp has no {Backend} device on this computer; trying the next backend.", request == Native.BackendVulkan ? "Vulkan" : "GPU");
-                }
-
-                continue;
-            }
-
-            Native.ModelLoadParams parameters;
-            Native.transcribe_model_load_params_init(&parameters);
-            parameters.Backend = request;
-            nint loaded;
-            int status;
-            fixed (byte* file = path)
-            {
-                status = Native.transcribe_model_load_file(file, &parameters, &loaded);
-            }
-
-            if (status == Native.Ok && loaded != 0)
-            {
-                return loaded;
-            }
-
-            last = new TranscribeCppException($"transcribe.cpp couldn't load {Path.GetFileName(ModelPath)}: {Native.Describe(status)}.", status);
-            logger.LogWarning("{Message} Trying the next backend.", last.Message);
+            status = Native.transcribe_model_load_file(file, &parameters, &loaded);
         }
 
-        throw last ?? new TranscribeCppException("transcribe.cpp has no backend that can run the model.");
+        return status == Native.Ok && loaded != 0
+            ? loaded
+            : throw new TranscribeCppException($"transcribe.cpp couldn't load {Path.GetFileName(ModelPath)}: {Native.Describe(status)}.", status);
     }
 
     private unsafe DecodeRun Decode(float[] samples, long startMs, long endMs, byte[]? language, CancellationToken cancellationToken)
@@ -302,7 +342,7 @@ internal sealed class ParakeetModel : ISpeechModel
         {
             Native.RunParams parameters;
             Native.transcribe_run_params_init(&parameters);
-            parameters.Timestamps = Native.TimestampsToken;
+            parameters.Timestamps = timestamps;
             parameters.Language = code;
             status = Native.transcribe_run(session, pcm + first, last - first, &parameters);
         }
@@ -341,6 +381,7 @@ internal sealed class ParakeetModel : ISpeechModel
         }
 
         var segments = new List<TimedSpan>();
+        var texts = new List<string>();
         Native.Segment segment;
         Native.transcribe_segment_init(&segment);
         for (var i = 0; i < Native.transcribe_n_segments(session); i++)
@@ -348,7 +389,22 @@ internal sealed class ParakeetModel : ISpeechModel
             if (Native.transcribe_get_segment(session, i, &segment) == Native.Ok)
             {
                 segments.Add(new TimedSpan(segment.StartMs, segment.EndMs));
+                texts.Add(Native.ReadString(segment.Text));
             }
+        }
+
+        if (timestamps == Native.TimestampsWord)
+        {
+            // Every segment keeps its place in the audio, even when its decode was cut short, but
+            // some or all of its words can be missing from the rows.
+            var complete = segments.SelectMany((span, i) => WordRows.Complete(texts[i], [.. words.Where(row => row.Group == i)], span, i)).ToList();
+            var estimated = complete.Count(row => row.Estimated);
+            if (estimated > 0)
+            {
+                logger.LogInformation("{Model} gave no times for {Count} of {Total} words, so theirs are estimated.", name, estimated, complete.Count);
+            }
+
+            return new DecodeRun(complete, [], segments, stoppedEarly) { TruncatedSegments = stoppedEarly ? FindTruncated(texts) : null };
         }
 
         // On audio longer than one window, an early stop returns before the library joins the
