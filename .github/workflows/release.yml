@@ -1,7 +1,7 @@
 # Builds the release assets when a version tag (v1.2.3) is pushed: a Native AOT archive and a
 # Claude Desktop extension (.mcpb) per RID. Each build runs the tests and transcribes a sample
-# through MCP first, with Whisper and with Parakeet-ultra on the CPU. The release is created as a
-# draft to review and publish by hand.
+# through MCP first, with Whisper, and with Parakeet-ultra and TinyASR on the CPU. The release is
+# created as a draft to review and publish by hand.
 name: release
 
 on:
@@ -135,6 +135,30 @@ jobs:
           & ($IsWindows ? 'python' : 'python3') scripts/mcp_smoke.py $server calls.json "ask not what your country can do for you"
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
+      # The default language picks the pack that the tests need. The sample then goes through language
+      # detection, which downloads the English pack.
+      - name: Test TinyASR and transcribe with it through the MCP server
+        env:
+          LOCAL_WHISPER_MODELS_DIR: ${{ github.workspace }}/tinyasr-models
+          LOCAL_WHISPER_TEST_TINYASR: ${{ github.workspace }}/tinyasr-models/tinyasr-en-es-it-pt.tzf.gz
+          LOCAL_WHISPER_ALLOWED_ROOTS: ${{ runner.temp }}/audio
+        run: |
+          $server = Resolve-Path (Join-Path out ($IsWindows ? 'local-whisper-mcp.exe' : 'local-whisper-mcp'))
+          $env:LOCAL_WHISPER_LANGUAGE = 'es'
+          & $server download tinyasr
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Remove-Item Env:LOCAL_WHISPER_LANGUAGE
+          dotnet test --project tests/LocalWhisperMcp.Tests
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $audio = Join-Path $env:LOCAL_WHISPER_ALLOWED_ROOTS 'jfk.wav'
+          @(
+            @{ name = 'transcribe'; arguments = @{ path = $audio; model = 'tinyasr'; format = 'srt' } }
+            @{ name = 'transcribe'; arguments = @{ path = $audio; model = 'tinyasr'; language = 'en' } }
+            @{ name = 'status' }
+          ) | ConvertTo-Json -Depth 5 | Set-Content calls.json
+          & ($IsWindows ? 'python' : 'python3') scripts/mcp_smoke.py $server calls.json "ask not what your country can do for you"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
       - name: Package the release assets
         run: |
           $version = '${{ github.ref_name }}'.TrimStart('v')
@@ -155,10 +179,13 @@ jobs:
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $zip = [System.IO.Compression.ZipFile]::OpenRead($bundle.FullName)
           $natives = @($zip.Entries | Where-Object { $_.FullName -like 'server/runtimes/transcribe/*' -and $_.Name } | ForEach-Object FullName)
+          $tinyasr = @($zip.Entries | Where-Object FullName -like 'server/runtimes/tinyasr/*' | ForEach-Object FullName)
           $zip.Dispose()
           $library = $IsWindows ? 'transcribe.dll' : $IsMacOS ? 'libtranscribe.dylib' : 'libtranscribe.so'
           if ("server/runtimes/transcribe/${{ matrix.rid }}/$library" -notin $natives) { Write-Error "$($bundle.Name) has no $library for ${{ matrix.rid }}."; exit 1 }
           if ($natives | Where-Object { $_ -notlike "server/runtimes/transcribe/${{ matrix.rid }}/*" }) { Write-Error "$($bundle.Name) has transcribe.cpp files of another platform."; exit 1 }
+          $library = $IsWindows ? 'tinyasr.dll' : $IsMacOS ? 'libtinyasr.dylib' : 'libtinyasr.so'
+          if ("server/runtimes/tinyasr/${{ matrix.rid }}/$library" -notin $tinyasr) { Write-Error "$($bundle.Name) has no $library for ${{ matrix.rid }}."; exit 1 }
           Get-ChildItem dist | Select-Object Name, Length | Format-Table -AutoSize
 
       - uses: actions/upload-artifact@v4
