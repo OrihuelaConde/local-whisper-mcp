@@ -1,6 +1,6 @@
 namespace LocalWhisperMcp.TranscribeCpp;
 
-/// <summary>Finds and repairs the stretches where Parakeet's decoder got stuck repeating itself.</summary>
+/// <summary>Finds and repairs the stretches where a model's decoder got stuck repeating itself.</summary>
 /// <remarks>
 /// Parakeet-ultra's model file gives the decoder a symbol budget per segment instead of per frame,
 /// so a decoder that keeps predicting a duration of zero emits thousands of tokens in one instant
@@ -9,6 +9,9 @@ namespace LocalWhisperMcp.TranscribeCpp;
 /// second run of the same audio, cut in two where the decoder got stuck, transcribes it normally.
 /// The measurements are in <c>poc/TRANSCRIBE-CPP-RESULTS.md</c> on the
 /// <c>poc/transcribe-cpp-evaluation</c> branch.
+/// Cohere Transcribe has no token times. Its decoder stops at an output budget instead, and the
+/// library reports that, so a loop there shows as a segment that used up the budget. The words of
+/// such a segment have no reliable times, so the guard cuts it in the middle.
 /// </remarks>
 internal static class LoopGuard
 {
@@ -75,15 +78,31 @@ internal static class LoopGuard
             }
         }
 
-        // transcribe.cpp 0.4.1 doesn't stop Parakeet's decode early (its repetition guard covers
-        // other families), but the status is handled in case a later version does.
+        var phrase = FindRepeatedPhrase([.. run.Words.Where(word => word.Group >= firstSegment)], run.Segments);
+        if (run.TruncatedSegments is not null)
+        {
+            var truncated = run.TruncatedSegments.Where(segment => segment >= firstSegment && segment < run.Segments.Count).DefaultIfEmpty(-1).Min();
+            if (truncated < 0 || phrase?.PileUpMs < run.Segments[truncated].StartMs)
+            {
+                return phrase;
+            }
+
+            // Without a repeated phrase, nothing tells the loop from the speech before it, so a
+            // stretch that can't be split keeps all its words.
+            var span = run.Segments[truncated];
+            var loop = phrase is not null && (truncated + 1 >= run.Segments.Count || phrase.PileUpMs < run.Segments[truncated + 1].StartMs) ? phrase : null;
+            return new LoopSignal(loop?.AtMs ?? span.StartMs, loop?.Reason ?? "the decode used up its output budget") { PileUpMs = span.StartMs, TokensPiledUp = loop is not null, CutInMiddle = true };
+        }
+
+        // Parakeet's decode doesn't stop early in transcribe.cpp 0.6.0, but the status is handled
+        // in case a later version does.
         if (run.StoppedEarly)
         {
             var at = tokens.Count > 0 ? tokens[^1] : run.Words.Count > 0 ? run.Words[^1].StartMs : 0;
             return new LoopSignal(at, "the library stopped the decode early") { TokensPiledUp = true };
         }
 
-        return FindRepeatedPhrase([.. run.Words.Where(word => word.Group >= firstSegment)]);
+        return phrase;
     }
 
     private static void Transcribe(Func<long, long, DecodeRun> decode, long startMs, long endMs, int depth, List<TimedWord> output, ref int groups, Action<LoopSignal, bool>? onSignal)
@@ -113,14 +132,17 @@ internal static class LoopGuard
         var segmentEnd = Math.Max(segmentStart, stuck >= 0 && stuck + 1 < segments.Count ? Math.Min(segments[stuck + 1].StartMs, endMs) : endMs);
         var at = Math.Clamp(signal.AtMs, segmentStart, segmentEnd);
 
+        // Times that were estimated from the text can't say where the loop starts in the audio.
+        var cut = signal.CutInMiddle ? segmentStart + ((segmentEnd - segmentStart) / 2) : at;
+
         // The lead keeps the first word whole, without reaching back into the previous segment.
         var previousEnd = stuck > 0 ? segments[stuck - 1].EndMs : startMs;
         var pieceStart = Math.Max(Math.Max(startMs, previousEnd), segmentStart - LeadMs);
         // A cut within the lead of the segment's start would leave the second piece without one,
         // so the segment is transcribed again whole, from the lead on.
-        var pieces = (at - segmentStart < LeadMs
+        var pieces = (cut - segmentStart < LeadMs
                 ? new[] { (First: pieceStart, Last: segmentEnd) }
-                : [(First: pieceStart, Last: at), (First: at, Last: segmentEnd)])
+                : [(First: pieceStart, Last: cut), (First: cut, Last: segmentEnd)])
             .Where(piece => piece.Last - piece.First >= MinPieceMs)
             .ToList();
 
@@ -169,7 +191,7 @@ internal static class LoopGuard
         }
     }
 
-    private static LoopSignal? FindRepeatedPhrase(IReadOnlyList<TimedWord> words)
+    private static LoopSignal? FindRepeatedPhrase(IReadOnlyList<TimedWord> words, List<TimedSpan> segments)
     {
         var keys = words.Select(word => new string([.. word.Text.Where(char.IsLetterOrDigit)]).ToLowerInvariant()).ToArray();
         for (var i = 0; i < keys.Length; i++)
@@ -184,7 +206,13 @@ internal static class LoopGuard
 
                 if (repeats >= MinPhraseRepeats)
                 {
-                    return new LoopSignal(words[i].StartMs, $"\"{string.Join(' ', words.Skip(i).Take(size).Select(word => word.Text))}\" {repeats} times in a row");
+                    // An estimated time only names the segment, whose own span is real.
+                    var estimated = words[i].Estimated && words[i].Group < segments.Count;
+                    return new LoopSignal(words[i].StartMs, $"\"{string.Join(' ', words.Skip(i).Take(size).Select(word => word.Text))}\" {repeats} times in a row")
+                    {
+                        PileUpMs = estimated ? segments[words[i].Group].StartMs : words[i].StartMs,
+                        CutInMiddle = estimated,
+                    };
                 }
             }
         }
@@ -211,7 +239,14 @@ internal static class LoopGuard
 /// <param name="StartMs">The start, in milliseconds.</param>
 /// <param name="EndMs">The end, in milliseconds.</param>
 /// <param name="Group">The decoded segment the word belongs to; a new group starts a new transcript segment.</param>
-internal readonly record struct TimedWord(string Text, long StartMs, long EndMs, int Group);
+internal readonly record struct TimedWord(string Text, long StartMs, long EndMs, int Group)
+{
+    /// <summary>Gets a value indicating whether the word follows the one before it without a space, as in Chinese and Japanese.</summary>
+    public bool Joined { get; init; }
+
+    /// <summary>Gets a value indicating whether the times are estimated from the text, because the model gave none.</summary>
+    public bool Estimated { get; init; }
+}
 
 /// <summary>Represents a span of time.</summary>
 /// <param name="StartMs">The start, in milliseconds.</param>
@@ -225,6 +260,9 @@ internal readonly record struct TimedSpan(long StartMs, long EndMs);
 /// <param name="StoppedEarly">Whether the library stopped the decode before the end, because it was repeating itself or ran out of output budget.</param>
 internal sealed record DecodeRun(IReadOnlyList<TimedWord> Words, IReadOnlyList<long> TokenStartsMs, List<TimedSpan> Segments, bool StoppedEarly)
 {
+    /// <summary>Gets the segments whose decode ran out of output budget, for a model that times words and not tokens; <see langword="null"/> for the others.</summary>
+    public IReadOnlyCollection<int>? TruncatedSegments { get; init; }
+
     /// <summary>Moves every time by an offset.</summary>
     /// <param name="offsetMs">The offset, in milliseconds.</param>
     /// <returns>The same output with shifted times.</returns>
@@ -232,7 +270,10 @@ internal sealed record DecodeRun(IReadOnlyList<TimedWord> Words, IReadOnlyList<l
         [.. Words.Select(word => word with { StartMs = word.StartMs + offsetMs, EndMs = word.EndMs + offsetMs })],
         [.. TokenStartsMs.Select(start => start + offsetMs)],
         [.. Segments.Select(segment => new TimedSpan(segment.StartMs + offsetMs, segment.EndMs + offsetMs))],
-        StoppedEarly);
+        StoppedEarly)
+    {
+        TruncatedSegments = TruncatedSegments,
+    };
 }
 
 /// <summary>Describes where and why the decoder got stuck.</summary>
@@ -245,4 +286,7 @@ internal sealed record LoopSignal(long AtMs, string Reason)
 
     /// <summary>Gets a value indicating whether the decoder piled tokens up, which speech never does, rather than repeating a phrase at a normal pace.</summary>
     public bool TokensPiledUp { get; init; }
+
+    /// <summary>Gets a value indicating whether the segment is cut in the middle, because no time says where in it the loop starts.</summary>
+    public bool CutInMiddle { get; init; }
 }

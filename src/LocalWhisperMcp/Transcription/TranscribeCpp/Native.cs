@@ -19,6 +19,9 @@ internal static unsafe partial class Native
     /// <summary>The status code of a successful call.</summary>
     public const int Ok = 0;
 
+    /// <summary>The status code when memory ran out, on the GPU or in the process.</summary>
+    public const int ErrorOutOfMemory = 7;
+
     /// <summary>The status code when a compute backend failed, such as a GPU that stopped responding.</summary>
     public const int ErrorBackend = 8;
 
@@ -48,6 +51,9 @@ internal static unsafe partial class Native
 
     /// <summary>The allowed-backends mask that allows every backend.</summary>
     public const uint BackendMaskAll = 0xFFFFFFFF;
+
+    /// <summary>The run parameter that asks for word timestamps, the finest that Cohere Transcribe has.</summary>
+    public const int TimestampsWord = 3;
 
     /// <summary>The run parameter that asks for token timestamps, which also fills the word rows.</summary>
     public const int TimestampsToken = 4;
