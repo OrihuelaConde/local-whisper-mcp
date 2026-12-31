@@ -1,0 +1,136 @@
+# Publishes the plugin of José's own catalog, with the launcher for every system, to the plugin-full
+# branch when a release is published. The catalog installs the plugin from that branch, so main
+# never carries executables. The launcher downloads the server package that release.txt pins, the
+# first time it runs, because the packages of every system together weigh several hundred MB.
+name: plugin-full
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release to build the plugin for, such as v1.2.0
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  launcher:
+    # A prerelease isn't the latest release, so the branch stays on the last stable one.
+    if: ${{ github.event_name == 'workflow_dispatch' || !github.event.release.prerelease }}
+    name: launcher ${{ matrix.rid }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: windows-2025
+            rid: win-x64
+          - os: ubuntu-24.04
+            rid: linux-x64
+          - os: ubuntu-24.04-arm
+            rid: linux-arm64
+          - os: macos-15
+            rid: osx-arm64
+          - os: macos-15-intel
+            rid: osx-x64
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Install Native AOT prerequisites
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
+
+      - name: Publish the launcher with Native AOT
+        run: |
+          if ($IsWindows) { $env:PATH = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer;$env:PATH" }
+          dotnet publish src/LocalWhisperLauncher -c Release -r ${{ matrix.rid }} -o out
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Get-ChildItem out | Select-Object Name, Length
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: launcher-${{ matrix.rid }}
+          path: out/local-whisper${{ matrix.rid == 'win-x64' && '.exe' || '' }}
+          if-no-files-found: error
+
+  publish:
+    needs: launcher
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.TAG }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: launchers
+
+      - name: Download the release's checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::The tag $TAG doesn't look like v1.2.3."
+            exit 1
+          fi
+          gh release download "$TAG" --pattern SHA256SUMS.txt --dir release
+
+      - name: Assemble the plugin
+        run: |
+          mkdir -p bin
+          for rid in win-x64 linux-x64 linux-arm64 osx-x64 osx-arm64; do
+            mkdir -p "bin/$rid"
+            cp launchers/launcher-$rid/* "bin/$rid/"
+          done
+          packaging/plugin-full/assemble.sh bin release/SHA256SUMS.txt "${TAG#v}" "$RUNNER_TEMP/plugin"
+
+      - name: Start the server through the plugin's launcher
+        env:
+          CLAUDE_PLUGIN_DATA: ${{ runner.temp }}/plugin-data
+        run: |
+          plugin="$RUNNER_TEMP/plugin"
+          "$plugin/server/local-whisper" --prepare
+          version=$("$plugin/server/local-whisper" --version)
+          if [ "$version" != "${TAG#v}" ]; then
+            echo "::error::The launcher started server $version, not ${TAG#v}."
+            exit 1
+          fi
+          echo "The launcher started server $version."
+
+      - name: Push the plugin to the plugin-full branch
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if git fetch origin plugin-full; then
+            git switch --detach FETCH_HEAD
+            git switch -c plugin-full
+          else
+            git switch --orphan plugin-full
+          fi
+          # The branch holds only the plugin: replace its whole content with this release's.
+          git rm -rfq --ignore-unmatch .
+          git clean -fdxq
+          cp -R "$RUNNER_TEMP/plugin/." .
+          git add -A
+          if git diff --cached --quiet; then
+            echo "The plugin-full branch already holds the plugin of $TAG."
+            exit 0
+          fi
+          git commit -q -m "Local Whisper plugin ${TAG#v}"
+          git push origin plugin-full

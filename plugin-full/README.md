@@ -5,7 +5,8 @@ Whisper on your own computer, so your recordings never leave it.
 
 ## What the plugin does
 
-The plugin carries one skill and no code. The skill tells Claude the following:
+The plugin carries one skill and, for Claude Code, a small launcher that downloads and starts the
+server. The skill tells Claude the following:
 
 - When to use Local Whisper: whenever you ask for a transcript, subtitles, or a summary of a
   recording, or attach one.
@@ -34,13 +35,19 @@ To use it in claude.ai or the Claude desktop app, follow these steps:
    box, choose **Devices**, and pick your computer. For many recordings or a large video, give
    Claude the files' paths on your computer instead of attaching them.
 
-To use it in Claude Code, register the server as described in the
-[Claude Code guide](https://github.com/OrihuelaConde/local-whisper-mcp#claude-code), and then run
-the following command in a session to add the plugin:
+To use it in Claude Code, run the following command in a session to add the plugin:
 
 ```text
 /plugin install local-whisper --marketplace OrihuelaConde/claude-plugins
 ```
+
+In Claude Code the plugin also starts the server. The first time, its launcher downloads the
+server for your system from the
+[GitHub release](https://github.com/OrihuelaConde/local-whisper-mcp/releases), 20 to 50 MB, checks
+it against the SHA-256 that the plugin lists, and keeps it in the plugin's data folder,
+`~/.claude/plugins/data/`. If you already registered the server with `claude mcp add`, remove that
+registration with `claude mcp remove local-whisper` so that only one server runs. The Claude
+desktop app and claude.ai don't start servers from plugins, so they still need the extension.
 
 If you ask for a transcript before the server is reachable, Claude gives you these steps instead of
 sending the recording anywhere else.
@@ -55,8 +62,9 @@ Ask Claude in your own words. For example:
 
 ## Data
 
-The plugin runs nothing, makes no network requests, and stores nothing. It only instructs Claude to
-call the Local Whisper tools on your computer. The server transcribes there: audio and transcripts
+In the Claude desktop app and claude.ai, the plugin runs nothing, makes no network requests, and
+stores nothing: it only instructs Claude to call the Local Whisper tools on your computer. In Claude
+Code, its launcher also downloads the server once from the project's GitHub releases. The server transcribes there: audio and transcripts
 stay on your computer, and the server goes online only to download Whisper models from Hugging
 Face. For details, see [Privacy](https://github.com/OrihuelaConde/local-whisper-mcp#privacy).
 
