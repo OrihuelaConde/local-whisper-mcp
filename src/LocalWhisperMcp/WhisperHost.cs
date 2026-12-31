@@ -136,8 +136,19 @@ internal sealed class WhisperHost : IDisposable
             ? "None: no native runtime is installed next to the server."
             : WillRunOnCpu(Settings.Runtime) ? "CPU"
             : $"Not chosen yet: the first transcription tries the {string.Join(", then the ", runtimes)} runtime.");
+        var installed = Models.GetInstalledModelSizes();
+        var ffmpeg = Ffmpeg.IsAvailable();
         return new HostStatus(
             ServerInfo.Version,
+            UsageGuidance.Build(new GuidanceFacts(
+                Settings.DefaultModel,
+                RunsOnCpu(loaded),
+                [.. installed.Select(item => item.Name)],
+                Settings.AutoDownload,
+                TranscribeCpp.TranscribeCppLibrary.IsInstalled,
+                TinyAsr.TinyAsrLibrary.IsInstalled,
+                Settings.InboxDirectory,
+                ffmpeg)),
             device,
             runtimes,
             loaded is null ? null : ModelCatalog.GetModelName(Path.GetFileName(loaded.ModelPath)),
@@ -145,13 +156,13 @@ internal sealed class WhisperHost : IDisposable
             secondsUntilRelease,
             Settings.DefaultModel,
             Settings.DefaultLanguage,
-            Models.GetInstalledModelSizes(),
+            installed,
             Models.GetDownloads(),
             Models.ModelsDirectory,
             Settings.InboxDirectory,
             Settings.AllowedRoots,
             Settings.LogsDirectory,
-            Ffmpeg.IsAvailable());
+            ffmpeg);
     }
 
     /// <summary>Checks whether every engine will run on the CPU, before any model loads.</summary>
@@ -163,6 +174,21 @@ internal sealed class WhisperHost : IDisposable
     /// </remarks>
     internal static bool WillRunOnCpu(string runtime) =>
         runtime == "cpu" || (OperatingSystem.IsMacOS() && System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.X64);
+
+    /// <summary>Tells whether models that can use the GPU run on the CPU here.</summary>
+    /// <param name="loaded">The loaded model, or <see langword="null"/>.</param>
+    /// <returns><see langword="null"/> while no such model has run, because the server learns the device from the engine.</returns>
+    /// <remarks>TinyASR always runs on the CPU, so its device says nothing about the computer.</remarks>
+    private bool? RunsOnCpu(ISpeechModel? loaded)
+    {
+        if (WillRunOnCpu(Settings.Runtime))
+        {
+            return true;
+        }
+
+        var device = loaded is null || loaded.Engine == SpeechEngine.TinyAsr ? NativeRuntime.Device : loaded.Device;
+        return device is null ? null : device == "CPU";
+    }
 
     /// <inheritdoc/>
     public void Dispose()
@@ -221,6 +247,7 @@ internal sealed class WhisperHost : IDisposable
 
 /// <summary>Describes the state of the server.</summary>
 /// <param name="Version">The server version.</param>
+/// <param name="Guidance">How to give transcribe the audio, and which model to pass, on this computer.</param>
 /// <param name="Device">The device that runs the model, such as a GPU name or <c>CPU</c>, or the runtimes the server will try before the first transcription.</param>
 /// <param name="AvailableRuntimes">The installed native runtimes in the order the server tries them; the first one that loads runs the model.</param>
 /// <param name="LoadedModel">The name of the loaded model, or <see langword="null"/> if no model is loaded.</param>
@@ -237,6 +264,7 @@ internal sealed class WhisperHost : IDisposable
 /// <param name="Ffmpeg"><see langword="true"/> if ffmpeg is on the <c>PATH</c>, which adds formats such as M4A and FLAC.</param>
 internal sealed record HostStatus(
     string Version,
+    Guidance Guidance,
     string Device,
     IReadOnlyList<string> AvailableRuntimes,
     string? LoadedModel,

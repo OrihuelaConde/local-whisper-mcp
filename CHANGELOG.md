@@ -26,6 +26,9 @@ version's section as its release notes.
   accuracy, on a computer with a GPU.
 - The skill respects the default model that the user chose in the settings: Claude picks another one
   only when the user asks for it, or for a language that the default doesn't cover.
+- Claude can use the server well without the skill: `status` returns a `guidance` field that says how
+  to pass a chat attachment through the inbox and which model to choose. The server writes it for the
+  computer, from the default model that the user set, the device, the installed models, and ffmpeg.
 
 ### Changed
 

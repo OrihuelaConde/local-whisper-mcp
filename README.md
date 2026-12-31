@@ -60,7 +60,7 @@ Each link downloads the file from the latest release.
 | Linux (arm64) | [Download (.mcpb)][linux-arm64-mcpb] | [Download (.tar.gz)][linux-arm64-tgz] |
 | Any system: the skill (optional) | [Download (.zip)][skill-zip] | [Install the plugin](#the-skill) |
 
-The skill tells Claude when and how to use the server. For more information, see
+The skill helps Claude when a chat can't reach the server. For more information, see
 [The skill](#the-skill).
 
 To check which Mac you have, choose **Apple menu > About This Mac**. A **Chip** line that starts
@@ -125,10 +125,12 @@ A claude.ai chat reaches the server through the Claude desktop app on your compu
 
 ### The skill
 
-The skill is optional, and recommended. The server works without it, but the skill tells Claude
-when to use the server, how to pass it a chat attachment, and what to tell you when the server
-isn't reachable. Without it, a claude.ai chat that doesn't run on your computer can't see the server
-and may try to transcribe the audio in the cloud instead of telling you how to connect it.
+The skill is optional. With the extension alone, Claude knows when to use the server, how to pass it
+a chat attachment, and which model to choose on your computer: the server's `status` tool tells it.
+
+The skill adds what the server can't do: it tells Claude what to say when the server isn't reachable.
+Without the skill, a claude.ai chat that isn't linked to your computer can't see the server, and may
+try to transcribe the audio in the cloud instead of telling you how to connect it.
 
 To add the skill to claude.ai and Claude Desktop, download [`local-whisper-skill.zip`][skill-zip] and
 upload it in **Settings > Capabilities**, under **Skills**.
@@ -166,7 +168,7 @@ The server provides three tools:
 | Tool | What it does |
 |------|--------------|
 | `transcribe` | Transcribes an audio or video file. Its parameters are `path` (absolute), `model`, `language`, `format` (`txt`, `srt`, or `json`), `vad`, and `hints`. |
-| `status` | Reports the device in use, the installed models and their sizes, downloads in progress, the inbox, the allowed folders, and the log folder. |
+| `status` | Tells Claude how to pass the audio and which model to choose on this computer. Also reports the device in use, the installed models and their sizes, downloads in progress, the inbox, the allowed folders, and the log folder. |
 | `delete_models` | Deletes downloaded models to free disk space. Its description tells Claude to confirm with you first. |
 
 When you name the people, places, or products in a recording, Claude can pass up to about eight of

@@ -12,10 +12,15 @@ internal static class ServerInfo
     public static string Version { get; } =
         typeof(ServerInfo).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0";
 
-    /// <summary>Gets the instructions that tell the client what the server is for.</summary>
+    /// <summary>Gets the instructions that tell the client when to use the server and how to start.</summary>
+    /// <remarks>
+    /// Not every client gives them to Claude, and Claude Code cuts them at 2 KB, so they only repeat what the
+    /// tool descriptions say. The detailed advice is in the status reply; see <see cref="UsageGuidance"/>.
+    /// </remarks>
     public const string Instructions =
-        "Transcribes audio files with Whisper, Parakeet, Cohere Transcribe, or TinyASR on this computer; the audio never leaves it. " +
-        "Call transcribe with the absolute path of an audio file in the inbox folder or in one of the allowed folders that status lists. " +
-        "Copy audio that isn't on this computer yet, such as chat attachments, into the inbox; the server deletes it after transcribing it. " +
-        "The first call downloads the default model if it's missing, which can take a few minutes.";
+        "Transcribes audio and video files on this computer with Whisper, Parakeet, Cohere Transcribe, or TinyASR; the audio never leaves it. " +
+        "Use it whenever the user wants a recording, voice note, or video turned into text, subtitles, or a summary, or attaches one, even if they don't name Local Whisper. " +
+        "Call status before the first transcription of a conversation and follow its guidance, which says how to pass a chat attachment through the inbox and which model to choose on this computer. " +
+        "Then call transcribe with the absolute path of the file. " +
+        "The first call downloads the model if it's missing, which can take a few minutes.";
 }
