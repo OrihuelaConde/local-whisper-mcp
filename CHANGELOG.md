@@ -24,6 +24,8 @@ version's section as its release notes.
   model for the language of the audio, from a pinned commit and with a pinned SHA-256.
 - The skill tells Claude when `cohere-transcribe-2` fits: the user asks for it, or for the best
   accuracy, on a computer with a GPU.
+- The skill respects the default model that the user chose in the settings: Claude picks another one
+  only when the user asks for it, or for a language that the default doesn't cover.
 
 ### Changed
 
