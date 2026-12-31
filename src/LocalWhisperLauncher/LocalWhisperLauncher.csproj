@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The launcher that the Claude Code plugin starts in place of the server. The plugin can't carry
+    the server for every system, so the launcher downloads the release package of this system the
+    first time, checks it against the SHA-256 that the plugin lists, keeps it, and runs the server.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>local-whisper</AssemblyName>
+    <RootNamespace>LocalWhisperLauncher</RootNamespace>
+    <PublishAot>true</PublishAot>
+    <OptimizationPreference>Size</OptimizationPreference>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="LocalWhisperMcp.Tests" />
+  </ItemGroup>
+
+</Project>

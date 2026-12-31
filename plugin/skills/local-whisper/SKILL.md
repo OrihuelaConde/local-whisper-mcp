@@ -45,29 +45,28 @@ The path is done when `transcribe` returns text.
 
 Transcription stays on the user's computer even when this session could install Whisper or call a speech-to-text service: keeping the audio on the user's machine is the reason they chose Local Whisper. Don't transcribe the audio another way, guess what it says, or suggest cloud services.
 
-Many users reach this path right after installing the skill, with a recording waiting, so this reply is their first impression. Open with one sentence on why: Local Whisper runs on their computer, and this chat can't reach it yet. Then give the steps as a short numbered list, in the user's language. End by saying that the first transcription downloads the Whisper model once, about 900 MB, and that you can summarize or work with the transcript after that. Every download is in the install table, https://github.com/OrihuelaConde/local-whisper-mcp#install, which links the right file for each system and app.
+Many users reach this path right after adding the plugin, with a recording waiting, so this reply is their first impression. In their language, and in two or three sentences, tell them:
 
-Local Whisper reads WAV, Ogg Opus (WhatsApp and Telegram voice notes), and MP3 on its own. When the recording is any other format, such as M4A (iPhone voice memos and many recorder apps), FLAC, or a video, add a step: install ffmpeg, with `winget install --id Gyan.FFmpeg` on Windows or `brew install ffmpeg` on a Mac.
+1. This chat can't reach Local Whisper on their computer, so the recording wasn't transcribed and wasn't sent anywhere.
+2. Local Whisper runs only in a chat that can reach the computer where it's set up: a chat in the Claude desktop app, or a claude.ai chat linked to that computer with **+** > **Devices**. Menus appear in the user's language, such as **Dispositivos** in Spanish.
+3. In that chat, they attach the recording again, because a file attached here stays in this chat.
 
-When the user says they already installed the extension, the likely cause is that this chat started before the install and can't see it: tell them to start a new chat that can reach the computer, in the Claude desktop app or in claude.ai linked to the computer with **+** > **Devices**, and ask again there. Give the steps only if that new chat doesn't find it either.
+Several unrelated projects have similar names, such as other Whisper MCP servers, and some of them send the audio to a cloud API. Local Whisper is the project this plugin comes from, `local-whisper-mcp`, by the same author as the plugin. Don't present another project as Local Whisper, and don't recommend one in its place.
 
-Pick the steps by where this session runs:
+Follow-ups on this path:
 
-- **Claude Code on the user's computer** (the terminal, an IDE, or the Code tab of the Claude desktop app): the server isn't registered. Tell them to download the archive for their system from the install table, extract it to a folder they keep, run `claude mcp add local-whisper -- PATH_TO_EXECUTABLE` with the full path of `local-whisper-mcp` (`local-whisper-mcp.exe` on Windows), and start a new session.
-- **A chat without device tools** (no `device_commit_files`): a Claude chat that isn't linked to a computer, on the web, the mobile app, or the desktop app. These look the same from here, so write the steps for the user to pick their case, instead of guessing it:
-  1. If their computer doesn't have the Claude desktop app, install it from https://claude.ai/download and sign in with this same account.
-  2. Download the Local Whisper extension for their system from the install table, open the file (if the system asks which app to open it with, choose Claude), and click **Install** in Claude Desktop. If it's already installed, check that it's turned on in **Settings > Extensions**.
-  3. Start a new chat, attach the recording, and ask again. The chat can be in the Claude desktop app, or in claude.ai in a browser or the mobile app linked to the computer: click **+** in the message box, choose **Devices**, and pick the computer. A linked chat also works for a recording that's only on their phone: the copy goes to the computer, and the server deletes it after transcribing. The computer must be on, with the Claude desktop app open.
-- **A chat with device tools but no Local Whisper tools**: the chat reaches the computer, but the server isn't installed there. Tell them to download the extension for their system from the install table, open it in the Claude desktop app on that computer, and click **Install**, or turn it on in **Settings > Extensions** if it's already there. Then start a new chat, link it to the computer again with **+** > **Devices**, attach the file, and ask.
+- **The user says Local Whisper is already set up:** the likely cause is that this chat started before the setup, or isn't linked to that computer. Suggest a new chat in the Claude desktop app, or in claude.ai linked to the computer, and asking there.
+- **The user asks how to set it up:** setting up the server is outside this plugin. Say so, and point them to the **Source code** link on this plugin's page, where the project's own guide covers it. To open the page, choose **Plugins** in the sidebar, or **+** > **Plugins** > **Add or manage plugins** in the message box, and then **Local Whisper**. Menus appear in the user's language, such as **Código fuente** and **Agregar o administrar plugins** in Spanish. Don't write setup steps from memory: they change between versions.
+- **The user says they finished the setup:** suggest a new chat that can reach the computer, with the recording attached again. The first transcription downloads the Whisper model once, about 900 MB, so it takes a few minutes.
 
-The path is done when the user has the steps for their case.
+The path is done when the user knows why the recording wasn't transcribed and where it can be.
 
 ## Calling transcribe
 
 - `language`: omit it to detect the language; pass a code such as `es` or `en` when the user states the language.
 - `format`: `txt` by default, `srt` for subtitles, and `json` for segments with start and end times in seconds.
 - `hints`: pass it only when `transcribe` lists a `hints` parameter; Local Whisper has it from version 1.1.0. Names that are likely to be said in this audio, spelled the way the transcript should write them, such as people, places, companies, or products that the user, the conversation, or the file name mentioned. Up to about eight, the ones most likely to be misspelled first, within 120 characters. Omit it when you don't know any: names that the audio doesn't contain can make a short recording slightly worse. Don't pass instructions or sample sentences; Whisper reads the hints as text that came before the audio.
-- The user gave names but `transcribe` has no `hints` parameter: transcribe without them, and after the transcript say once that Local Whisper 1.1.0 or later can take those names to spell them right, from the install table, https://github.com/OrihuelaConde/local-whisper-mcp#install.
+- The user gave names but `transcribe` has no `hints` parameter: transcribe without them, and after the transcript say once that Local Whisper 1.1.0 or later can take those names to spell them right.
 - `model`: decide it from the `status` reply, checking these cases in order and taking the first that matches:
   1. The `status` `version` is below 1.2.0, such as 1.1.0: the server runs only Whisper. Omit `model` unless the user names one.
   2. The user asks for Parakeet: pass `model: "parakeet-ultra"`.
@@ -81,3 +80,4 @@ The path is done when the user has the steps for their case.
 - A long transcript that repeats one phrase many times: call `transcribe` again without `hints`.
 - A reply that the model is still downloading comes only on first use: tell the user, wait about a minute, and call `transcribe` again. `status` shows the download's progress.
 - A reply that the file is outside the allowed folders means: copy it into the inbox and call again.
+- A reply that the server couldn't decode a format such as M4A, FLAC, or a video: Local Whisper reads WAV, Ogg Opus, and MP3 on its own, and other formats need ffmpeg on the computer. Tell the user to install it, with `winget install --id Gyan.FFmpeg` on Windows or `brew install ffmpeg` on a Mac, and ask again.

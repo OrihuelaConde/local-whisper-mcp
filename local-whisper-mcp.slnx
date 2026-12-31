@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/LocalWhisperLauncher/LocalWhisperLauncher.csproj" />
     <Project Path="src/LocalWhisperMcp/LocalWhisperMcp.csproj" />
   </Folder>
   <Folder Name="/tests/">

@@ -7,6 +7,20 @@ version's section as its release notes.
 
 ## [Unreleased]
 
+### Added
+
+- In Claude Code, the plugin from the `OrihuelaConde/claude-plugins` catalog starts the server
+  itself. A launcher downloads the server package for the system from the GitHub release the first
+  time, checks it against the SHA-256 that the plugin lists, resumes a download that stopped, and
+  keeps the server in the plugin's data folder. The plugin is published to the `plugin-full`
+  branch with each release.
+
+### Changed
+
+- The plugin splits in two: `plugin/`, for Anthropic's plugin directory, no longer includes setup
+  steps, as the directory's policy now requires, and `plugin-full/`, for the project's own
+  catalog, keeps the full setup guide.
+
 ## [1.2.0] - 2026-11-10
 
 ### Added

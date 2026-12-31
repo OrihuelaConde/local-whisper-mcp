@@ -1,0 +1,18 @@
+#!/bin/sh
+# Starts the Local Whisper launcher for this system. The plugin's MCP configuration runs
+# "server/local-whisper": on Windows that resolves to local-whisper.exe, and on macOS and Linux to
+# this script, which picks the launcher for the processor. The launcher downloads the server the
+# first time and then runs it.
+dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+case "$(uname -s)" in
+  Darwin) os=osx ;;
+  Linux) os=linux ;;
+  MINGW* | MSYS* | CYGWIN*) exec "$dir/local-whisper.exe" "$@" ;;
+  *) echo "local-whisper: unsupported system: $(uname -s)" >&2; exit 1 ;;
+esac
+case "$(uname -m)" in
+  x86_64 | amd64) arch=x64 ;;
+  arm64 | aarch64) arch=arm64 ;;
+  *) echo "local-whisper: unsupported processor: $(uname -m)" >&2; exit 1 ;;
+esac
+exec "$dir/$os-$arch/local-whisper" "$@"

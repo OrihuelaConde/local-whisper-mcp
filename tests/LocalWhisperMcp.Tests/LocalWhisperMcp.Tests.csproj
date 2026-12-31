@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\LocalWhisperMcp\LocalWhisperMcp.csproj" />
+    <ProjectReference Include="..\..\src\LocalWhisperLauncher\LocalWhisperLauncher.csproj" />
   </ItemGroup>
 
 </Project>
