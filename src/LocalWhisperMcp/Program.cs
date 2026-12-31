@@ -18,6 +18,12 @@ if (ModelCatalog.GetEngine(settings.DefaultModel) == SpeechEngine.TranscribeCpp 
     settings = settings with { DefaultModel = ServerSettings.DefaultModelName };
 }
 
+if (ModelCatalog.GetEngine(settings.DefaultModel) == SpeechEngine.TinyAsr && !LocalWhisperMcp.TinyAsr.TinyAsrLibrary.IsInstalled)
+{
+    warnings.Add($"LOCAL_WHISPER_MODEL '{settings.DefaultModel}' needs the tinyasr library, which this build doesn't include for {LocalWhisperMcp.TranscribeCpp.TranscribeCppLibrary.RuntimeIdentifier}; using {ServerSettings.DefaultModelName}.");
+    settings = settings with { DefaultModel = ServerSettings.DefaultModelName };
+}
+
 switch (args)
 {
     case [] or ["--allowed-roots", ..]:
@@ -82,6 +88,11 @@ foreach (var warning in warnings)
     logger.LogWarning("{Warning}", warning);
 }
 
+if (!PowerThrottling.Disable())
+{
+    logger.LogInformation("Windows didn't accept the request to run at full speed, so transcriptions on the CPU can be slower.");
+}
+
 Inbox.Prepare(settings.InboxDirectory, logger);
 
 logger.LogInformation(
@@ -96,14 +107,16 @@ return 0;
 
 static string Usage() =>
     $"""
-    {ServerInfo.Name} {ServerInfo.Version}: an MCP server that transcribes audio locally with Whisper or Parakeet.
+    {ServerInfo.Name} {ServerInfo.Version}: an MCP server that transcribes audio locally with Whisper, Parakeet, or Cohere
+    Transcribe.
 
     Usage:
       {ServerInfo.Name} [--allowed-roots DIR...]
                                            Run the MCP server over stdio. The folders replace
                                            LOCAL_WHISPER_ALLOWED_ROOTS.
       {ServerInfo.Name} download [MODEL]   Download a model, and the VAD model for a Whisper model. MODEL defaults
-                                           to {ServerSettings.DefaultModelName}; parakeet-ultra runs on transcribe.cpp.
+                                           to {ServerSettings.DefaultModelName}; parakeet-ultra and
+                                           cohere-transcribe-2 run on transcribe.cpp, and tinyasr on its own library.
       {ServerInfo.Name} --version          Print the version.
 
     Settings come from environment variables: LOCAL_WHISPER_MODELS_DIR, LOCAL_WHISPER_MODEL,

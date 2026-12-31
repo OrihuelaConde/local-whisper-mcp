@@ -1,3 +1,4 @@
+using LocalWhisperMcp.TinyAsr;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Console;
 
@@ -27,7 +28,7 @@ internal static class ModelDownloadCommand
         }
 
         var models = names.Count == 0 ? [settings.DefaultModel] : names.Select(name => ModelCatalog.Normalize(name) ?? name).ToArray();
-        if (models.FirstOrDefault(name => !ModelCatalog.KnownModels.Contains(name)) is { } unknown)
+        if (models.FirstOrDefault(name => !ModelCatalog.KnownModels.Contains(name) && ModelCatalog.GetEngine(name) != SpeechEngine.TinyAsr) is { } unknown)
         {
             Console.Error.WriteLine($"Unknown model '{unknown}'. Models: {string.Join(", ", ModelCatalog.KnownModels)}.");
             return 2;
@@ -35,7 +36,7 @@ internal static class ModelDownloadCommand
 
         using var store = new ModelStore(settings.ModelsDirectory, logger);
         var exitCode = 0;
-        var fileNames = models.Select(ModelCatalog.GetFileName).ToList();
+        var fileNames = models.SelectMany(name => GetFileNames(name, settings.DefaultLanguage)).Distinct().ToList();
         if (models.Any(name => ModelCatalog.GetEngine(name) == SpeechEngine.Whisper))
         {
             fileNames.Add(ModelCatalog.VadModelFileName);
@@ -66,5 +67,20 @@ internal static class ModelDownloadCommand
         }
 
         return exitCode;
+    }
+
+    /// <summary>Gets the files that a model needs, except Whisper's VAD model.</summary>
+    /// <param name="name">The model name.</param>
+    /// <param name="language">The default language, which chooses the TinyASR pack.</param>
+    /// <returns>The file names. For <c>tinyasr</c> without a default language, only its support files: the first transcription downloads the pack.</returns>
+    internal static IEnumerable<string> GetFileNames(string name, string language)
+    {
+        if (ModelCatalog.GetEngine(name) != SpeechEngine.TinyAsr)
+        {
+            return [ModelCatalog.GetFileName(name)];
+        }
+
+        var pack = name == TinyAsrPacks.ModelName ? TinyAsrPacks.FindModel(language) : name;
+        return [.. TinyAsrPacks.SupportFiles.Select(file => file.FileName), .. pack is null ? Array.Empty<string>() : [ModelCatalog.GetFileName(pack)]];
     }
 }

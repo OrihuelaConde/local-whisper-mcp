@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using LocalWhisperMcp.TinyAsr;
 
 namespace LocalWhisperMcp;
 
@@ -15,6 +16,9 @@ internal static partial class ModelCatalog
 
     /// <summary>The name of the Parakeet model.</summary>
     public const string ParakeetUltra = "parakeet-ultra";
+
+    /// <summary>The name of the Cohere Transcribe 2 model.</summary>
+    public const string CohereTranscribe2 = "cohere-transcribe-2";
 
     /// <summary>
     /// Gets the models in whisper.cpp's Hugging Face repository,
@@ -34,9 +38,10 @@ internal static partial class ModelCatalog
     /// <remarks>
     /// Parakeet-ultra is Moondream's post-trained parakeet-tdt-0.6b-v3, converted to GGUF by the
     /// transcribe.cpp authors, under the CC-BY-4.0 license. Only the Q8_0 file is offered: it
-    /// measured as accurate as the larger ones. The address names a commit of the Hugging Face
-    /// repository, and the SHA-256 is the file the server was tested with, so a later upload under
-    /// the same name can't replace it.
+    /// measured as accurate as the larger ones. Cohere Transcribe 2 is Cohere's 2-billion-parameter
+    /// model, converted by the same authors, under the Apache 2.0 license. Each address names a
+    /// commit of the Hugging Face repository, and the SHA-256 is the file the server was tested
+    /// with, so a later upload under the same name can't replace it.
     /// </remarks>
     public static IReadOnlyList<CatalogModel> OtherModels { get; } =
     [
@@ -46,10 +51,18 @@ internal static partial class ModelCatalog
             "parakeet-ultra-Q8_0.gguf",
             new Uri("https://huggingface.co/handy-computer/parakeet-ultra-gguf/resolve/a1539be1b849ea7463b88343e5277b373d0c4ea9/parakeet-ultra-Q8_0.gguf"),
             "007a59761e9258779f189df396b50d12b83bb5b79e66df4b955c230d2f2a0a59"),
+        new(
+            CohereTranscribe2,
+            SpeechEngine.TranscribeCpp,
+            "cohere-transcribe-2.0-Q8_0.gguf",
+            new Uri("https://huggingface.co/handy-computer/cohere-transcribe-2.0-gguf/resolve/c5ee570b152bafdede71a08da15a10526d889209/cohere-transcribe-2.0-Q8_0.gguf"),
+            "5541edf296d1c2eac72aa299d653ad750dc1161c8986e1a3df560c3f1507d9ca"),
+        .. TinyAsrPacks.Models,
     ];
 
-    /// <summary>Gets every model the server can download: the Whisper models, then the others.</summary>
-    public static IReadOnlyList<string> KnownModels { get; } = [.. WhisperModels, .. OtherModels.Select(model => model.Name)];
+    /// <summary>Gets every model name to offer for a download: the Whisper models, then the others.</summary>
+    /// <remarks>TinyASR is one entry instead of its 38 packs, because the server picks the pack from the language.</remarks>
+    public static IReadOnlyList<string> KnownModels { get; } = [.. WhisperModels, .. OtherModels.Where(model => model.Engine != SpeechEngine.TinyAsr).Select(model => model.Name), TinyAsrPacks.ModelName];
 
     /// <summary>Checks that a model name can't escape the models directory.</summary>
     /// <param name="name">The model name, such as <c>base</c>.</param>
@@ -83,7 +96,8 @@ internal static partial class ModelCatalog
     /// <summary>Gets the engine that runs a model.</summary>
     /// <param name="name">The model name, such as <c>base</c> or <c>parakeet-ultra</c>.</param>
     /// <returns>The engine; every model outside <see cref="OtherModels"/> is a Whisper model.</returns>
-    public static SpeechEngine GetEngine(string name) => Find(name)?.Engine ?? SpeechEngine.Whisper;
+    public static SpeechEngine GetEngine(string name) =>
+        name == TinyAsrPacks.ModelName ? SpeechEngine.TinyAsr : Find(name)?.Engine ?? SpeechEngine.Whisper;
 
     /// <summary>Gets the file name of a model.</summary>
     /// <param name="name">The model name, such as <c>base</c>.</param>
@@ -115,7 +129,7 @@ internal static partial class ModelCatalog
             return new Uri($"https://huggingface.co/ggml-org/whisper-vad/resolve/main/{fileName}");
         }
 
-        if (OtherModels.FirstOrDefault(model => model.FileName == fileName) is { } other)
+        if (FindFile(fileName) is { } other)
         {
             return other.DownloadUri;
         }
@@ -128,14 +142,26 @@ internal static partial class ModelCatalog
     /// <summary>Gets the SHA-256 that a model file must have, when the catalog pins one.</summary>
     /// <param name="fileName">The file name.</param>
     /// <returns>The lowercase hexadecimal hash, or <see langword="null"/> for files without a pinned hash, such as Whisper models, which Hugging Face's own hash checks.</returns>
-    public static string? GetPinnedSha256(string fileName) => OtherModels.FirstOrDefault(model => model.FileName == fileName)?.Sha256;
+    public static string? GetPinnedSha256(string fileName) => FindFile(fileName)?.Sha256;
+
+    /// <summary>Checks whether a file belongs to TinyASR: a language pack or a support file.</summary>
+    /// <param name="fileName">The file name.</param>
+    /// <returns><see langword="true"/> if TinyASR uses it.</returns>
+    public static bool IsTinyAsrFile(string fileName) => FindFile(fileName)?.Engine == SpeechEngine.TinyAsr;
 
     /// <summary>Gets the name that status and tool replies use for an engine.</summary>
     /// <param name="engine">The engine.</param>
-    /// <returns><c>whisper.cpp</c> or <c>transcribe.cpp</c>.</returns>
-    public static string GetEngineName(SpeechEngine engine) => engine == SpeechEngine.TranscribeCpp ? "transcribe.cpp" : "whisper.cpp";
+    /// <returns><c>whisper.cpp</c>, <c>transcribe.cpp</c>, or <c>tinyasr</c>.</returns>
+    public static string GetEngineName(SpeechEngine engine) => engine switch
+    {
+        SpeechEngine.TranscribeCpp => "transcribe.cpp",
+        SpeechEngine.TinyAsr => "tinyasr",
+        _ => "whisper.cpp",
+    };
 
     private static CatalogModel? Find(string name) => OtherModels.FirstOrDefault(model => model.Name == name);
+
+    private static CatalogModel? FindFile(string fileName) => OtherModels.Concat(TinyAsrPacks.SupportFiles).FirstOrDefault(model => model.FileName == fileName);
 
     [GeneratedRegex("^[A-Za-z0-9._-]+$")]
     private static partial Regex NamePattern();
@@ -147,8 +173,11 @@ internal enum SpeechEngine
     /// <summary>whisper.cpp, through Whisper.net.</summary>
     Whisper,
 
-    /// <summary>transcribe.cpp, which runs Parakeet models.</summary>
+    /// <summary>transcribe.cpp, which runs Parakeet and Cohere Transcribe models.</summary>
     TranscribeCpp,
+
+    /// <summary>tinyasr, Telegram's library for its TinyASR language packs.</summary>
+    TinyAsr,
 }
 
 /// <summary>Describes a model that the catalog knows.</summary>

@@ -11,7 +11,7 @@ public sealed class ParakeetModelTests
     public async Task Cancellation_stops_a_long_transcription_quickly()
     {
         Assert.SkipWhen(ModelPath is null, "Set LOCAL_WHISPER_TEST_PARAKEET to the path of parakeet-ultra-Q8_0.gguf to run this test.");
-        using var model = new ParakeetModel(ModelPath!, "cpu", 8, NullLogger.Instance);
+        using var model = new TranscribeCppModel(ModelPath!, "cpu", 8, NullLogger.Instance);
 
         // Ten minutes of a tone: long enough that the run is still going when the token fires.
         var samples = new float[AudioDecoder.SampleRate * 600];
@@ -31,7 +31,7 @@ public sealed class ParakeetModelTests
     public async Task Silence_gives_no_segments()
     {
         Assert.SkipWhen(ModelPath is null, "Set LOCAL_WHISPER_TEST_PARAKEET to the path of parakeet-ultra-Q8_0.gguf to run this test.");
-        using var model = new ParakeetModel(ModelPath!, "cpu", 8, NullLogger.Instance);
+        using var model = new TranscribeCppModel(ModelPath!, "cpu", 8, NullLogger.Instance);
 
         var result = await model.TranscribeAsync(new float[AudioDecoder.SampleRate * 5], new SpeechRequest("auto"), null, CancellationToken.None);
 

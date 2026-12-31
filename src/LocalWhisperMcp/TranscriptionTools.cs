@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using LocalWhisperMcp.TinyAsr;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol;
 using ModelContextProtocol.Server;
@@ -28,7 +29,7 @@ internal sealed class TranscriptionTools
     /// <returns>The transcript in the requested format.</returns>
     [McpServerTool(Name = "transcribe", Title = "Transcribe audio", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description(
-        "Transcribes an audio or video file on this computer with Whisper, or with Parakeet when the model is parakeet-ultra. The audio never leaves the computer. " +
+        "Transcribes an audio or video file on this computer with Whisper, or with Parakeet, Cohere Transcribe, or TinyASR when the model is parakeet-ultra, cohere-transcribe-2, or tinyasr. The audio never leaves the computer. " +
         "Reads WAV, Ogg Opus (WhatsApp and Telegram voice notes), and MP3; other formats, such as M4A, need ffmpeg. " +
         "The file must be in the inbox folder or in one of the allowed folders that the status tool lists. " +
         "To transcribe a file that isn't on this computer yet, such as a chat attachment, copy it into the inbox: " +
@@ -38,11 +39,11 @@ internal sealed class TranscriptionTools
         ILogger<TranscriptionTools> logger,
         IProgress<ProgressNotificationValue> progress,
         [Description("Absolute path to the audio file.")] string path,
-        [Description("Speech model. Omit it to use the server default, which suits almost every case. Whisper models, such as large-v3-turbo-q8_0 or base, cover about 100 languages and read hints. parakeet-ultra is several times faster, above all without a GPU, and makes fewer errors on long or noisy recordings, but it covers only 25 European languages and ignores hints; pass it when the user asks for it, or for audio in one of those languages with no hints to pass when the computer has no GPU, the recording is long, or it has background noise.")] string? model = null,
+        [Description("Speech model. Omit it to use the server default, which suits almost every case. Whisper models, such as large-v3-turbo-q8_0 or base, cover about 100 languages and read hints. parakeet-ultra is several times faster, above all without a GPU, and makes fewer errors on long or noisy recordings, but it covers only 25 European languages and ignores hints; pass it when the user asks for it, or for audio in one of those languages with no hints to pass when the computer has no GPU, the recording is long, or it has background noise. cohere-transcribe-2 makes the fewest errors on general speech and long recordings in its 14 languages (ar, de, el, en, es, fr, it, ja, ko, nl, pl, pt, vi, zh), but it's a 2.35 GB download, needs about 4 GB of GPU memory, is slow without a GPU next to parakeet-ultra, and ignores hints; pass it only when the user asks for it or for the best accuracy, and never for speech with voseo, such as Rioplatense Spanish, which it tends to rewrite with tú forms. tinyasr is the smallest and fastest, on the CPU alone with downloads of about 40 MB per language group and about 75 languages, but it makes about twice as many errors and ignores hints; pass it when the user asks for it, or puts speed or a small download before accuracy.")] string? model = null,
         [Description("Language of the audio as a code such as en or es, or auto to detect it. Omit it to use the server default.")] string? language = null,
         [Description("Output: txt for plain text, srt for subtitles, or json for segments with start and end times in seconds.")] string format = "txt",
-        [Description("Voice activity detection, which skips silence and noise, for Whisper models. Omit it: the server turns it on for clean recordings, where it keeps timestamps exact, and off when background noise could hide quiet speech from it. Pass false if speech goes missing, or true to force it. Parakeet models find the speech themselves and ignore it.")] bool? vad = null,
-        [Description("Names and terms that are likely to be said in this audio, spelled the way the transcript should write them: people, places, companies, products, or jargon. Whisper uses them as a spelling guide; Parakeet models ignore them. Pass only names that the user, the conversation, or the file name already gave, up to 120 characters in all (about eight names), the ones most likely to be misspelled first. Omit it when no names are known: a list of names that the audio doesn't contain can make short recordings slightly worse.")] string[]? hints = null,
+        [Description("Voice activity detection, which skips silence and noise, for Whisper models. Omit it: the server turns it on for clean recordings, where it keeps timestamps exact, and off when background noise could hide quiet speech from it. Pass false if speech goes missing, or true to force it. parakeet-ultra, cohere-transcribe-2, and tinyasr find the speech themselves and ignore it.")] bool? vad = null,
+        [Description("Names and terms that are likely to be said in this audio, spelled the way the transcript should write them: people, places, companies, products, or jargon. Whisper uses them as a spelling guide; parakeet-ultra, cohere-transcribe-2, and tinyasr ignore them. Pass only names that the user, the conversation, or the file name already gave, up to 120 characters in all (about eight names), the ones most likely to be misspelled first. Omit it when no names are known: a list of names that the audio doesn't contain can make short recordings slightly worse.")] string[]? hints = null,
         CancellationToken cancellationToken = default)
     {
         var settings = host.Settings;
@@ -88,10 +89,22 @@ internal sealed class TranscriptionTools
 
         if (engine == SpeechEngine.TranscribeCpp && !TranscribeCpp.TranscribeCppLibrary.IsInstalled)
         {
-            // Checked before the download, which would fetch 740 MB that this build can't use.
+            // Checked before the download, which would fetch up to 2.35 GB that this build can't use.
             throw new McpException(
                 $"Local Whisper can't run {modelName} here: the transcribe.cpp libraries for {TranscribeCpp.TranscribeCppLibrary.RuntimeIdentifier} aren't in {TranscribeCpp.TranscribeCppLibrary.Directory}. " +
                 $"Reinstall Local Whisper from the latest release for this system, or use a Whisper model, such as {ServerSettings.DefaultModelName}.");
+        }
+
+        if (engine == SpeechEngine.TinyAsr && !TinyAsrLibrary.IsInstalled)
+        {
+            throw new McpException(
+                $"Local Whisper can't run {modelName} here: the tinyasr library for {TranscribeCpp.TranscribeCppLibrary.RuntimeIdentifier} isn't in {TinyAsrLibrary.Directory}. " +
+                $"Reinstall Local Whisper from the latest release for this system, or use a Whisper model, such as {ServerSettings.DefaultModelName}.");
+        }
+
+        if (engine == SpeechEngine.TinyAsr && modelName == TinyAsrPacks.ModelName && language != "auto")
+        {
+            modelName = TinyAsrPacks.FindModel(language) ?? throw new McpException($"{modelName} doesn't support the language '{language}'. Use a Whisper model, such as {ServerSettings.DefaultModelName}.");
         }
 
         prompt = PromptFor(engine, prompt);
@@ -107,9 +120,24 @@ internal sealed class TranscriptionTools
             throw new McpException(exception.Message, exception);
         }
 
+        if (engine == SpeechEngine.TinyAsr)
+        {
+            var vadFile = await EnsureFileAsync(host, "TinyASR voice activity detection", TinyAsrPacks.VadFileName, progress, DownloadWait, cancellationToken);
+            if (language == "auto")
+            {
+                if (await DetectTinyAsrLanguageAsync(host, logger, modelName, vadFile, samples, progress, cancellationToken) is not { } detected)
+                {
+                    Inbox.DeleteIfInside(audioPath, settings.InboxDirectory, logger);
+                    return TranscriptFormatter.Format(new TranscriptionResult([], [], TimeSpan.FromSeconds(samples.Length / (double)AudioDecoder.SampleRate), null), format);
+                }
+
+                (modelName, language) = detected;
+            }
+        }
+
         var modelPath = await EnsureModelAsync(host, modelName, progress, DownloadWait, cancellationToken);
 
-        // Parakeet models cut the audio at pauses themselves, so they need neither the VAD model nor the noise measurement.
+        // The other engines cut the audio at pauses themselves, so they need neither Whisper's VAD model nor the noise measurement.
         string? vadPath = null;
         if (engine == SpeechEngine.Whisper)
         {
@@ -154,7 +182,7 @@ internal sealed class TranscriptionTools
             // The message starts with the model's own reason, which the ArgumentException suffix would spoil.
             throw new McpException(exception.Message[..(exception.Message.LastIndexOf(" (Parameter", StringComparison.Ordinal) is var end and >= 0 ? end : exception.Message.Length)], exception);
         }
-        catch (TranscribeCpp.TranscribeCppException exception)
+        catch (Exception exception) when (exception is TranscribeCpp.TranscribeCppException or TinyAsrException)
         {
             var detail = exception.Message.TrimEnd();
             detail = detail.EndsWith('.') ? detail : detail + ".";
@@ -194,7 +222,7 @@ internal sealed class TranscriptionTools
         "A deleted model downloads again the next time a transcription needs it. Confirm with the user before calling it.")]
     public static async Task<string> DeleteModelsAsync(
         WhisperHost host,
-        [Description("Models to delete, such as base, large-v3-turbo-q5_0, or parakeet-ultra. Omit it to delete all of them.")] string[]? models = null)
+        [Description("Models to delete, such as base, parakeet-ultra, or cohere-transcribe-2; tinyasr deletes all its language packs. Omit it to delete all of them.")] string[]? models = null)
     {
         IReadOnlyList<string> fileNames;
         if (models is { Length: > 0 })
@@ -205,7 +233,9 @@ internal sealed class TranscriptionTools
                 throw new McpException($"Invalid model name '{invalid}'.");
             }
 
-            fileNames = [.. names.Select(ModelCatalog.GetFileName)];
+            fileNames = [.. names.SelectMany<string, string>(name => name == TinyAsrPacks.ModelName
+                ? host.Models.GetModelFiles().Select(file => file.Name).Where(file => ModelCatalog.IsTinyAsrFile(file))
+                : [ModelCatalog.GetFileName(name)])];
         }
         else
         {
@@ -230,7 +260,9 @@ internal sealed class TranscriptionTools
         return string.Join('\n', lines);
 
         static string DisplayName(string fileName) =>
-            fileName == ModelCatalog.VadModelFileName ? "the voice activity detection model" : ModelCatalog.GetModelName(fileName) ?? fileName;
+            fileName == ModelCatalog.VadModelFileName ? "the voice activity detection model"
+            : TinyAsrPacks.SupportFiles.FirstOrDefault(file => file.FileName == fileName) is { } support ? $"the {support.Name} model"
+            : ModelCatalog.GetModelName(fileName) ?? fileName;
     }
 
     /// <summary>Gets the prompt that an engine reads.</summary>
@@ -252,10 +284,18 @@ internal sealed class TranscriptionTools
         string modelName,
         IProgress<ProgressNotificationValue> progress,
         TimeSpan wait,
+        CancellationToken cancellationToken) =>
+        await EnsureFileAsync(host, modelName, ModelCatalog.GetFileName(modelName), progress, wait, cancellationToken);
+
+    private static async Task<string> EnsureFileAsync(
+        WhisperHost host,
+        string modelName,
+        string fileName,
+        IProgress<ProgressNotificationValue> progress,
+        TimeSpan wait,
         CancellationToken cancellationToken)
     {
         var models = host.Models;
-        var fileName = ModelCatalog.GetFileName(modelName);
         if (!File.Exists(models.GetPath(fileName)))
         {
             var installed = models.GetInstalledModels() is { Count: > 0 } list ? string.Join(", ", list) : "none";
@@ -270,7 +310,7 @@ internal sealed class TranscriptionTools
             {
                 throw new McpException(
                     $"Model '{modelName}' isn't installed in {models.ModelsDirectory} and automatic downloads are off. " +
-                    $"Installed models: {installed}. Run 'local-whisper-mcp download {modelName}', or set LOCAL_WHISPER_AUTO_DOWNLOAD to true.");
+                    $"Installed models: {installed}. Run 'local-whisper-mcp download {(TinyAsrPacks.SupportFiles.Any(file => file.FileName == fileName) ? TinyAsrPacks.ModelName : modelName)}', or set LOCAL_WHISPER_AUTO_DOWNLOAD to true.");
             }
         }
 
@@ -309,6 +349,46 @@ internal sealed class TranscriptionTools
                 $"Check the network connection, or download {ModelCatalog.GetDownloadUri(fileName)} into {models.ModelsDirectory}.",
                 exception);
         }
+    }
+
+    /// <summary>Finds the language of the audio and the TinyASR pack for it.</summary>
+    /// <returns>The pack's model name and the language code, or <see langword="null"/> if there is no speech.</returns>
+    private static async Task<(string ModelName, string Language)?> DetectTinyAsrLanguageAsync(
+        WhisperHost host,
+        ILogger logger,
+        string modelName,
+        string vadPath,
+        float[] samples,
+        IProgress<ProgressNotificationValue> progress,
+        CancellationToken cancellationToken)
+    {
+        // A pack that the caller named limits the choice to its own languages.
+        var anyPack = modelName == TinyAsrPacks.ModelName;
+        var candidates = anyPack ? TinyAsrPacks.DetectableLanguages : TinyAsrPacks.GetDetectableLanguages(modelName);
+        if (candidates.Count == 1)
+        {
+            return (modelName, candidates[0]);
+        }
+
+        var lidPath = await EnsureFileAsync(host, "TinyASR language detection", TinyAsrPacks.LidFileName, progress, DownloadWait, cancellationToken);
+        (string Code, float Probability)? detected;
+        try
+        {
+            detected = await TinyAsrLanguageDetector.DetectAsync(lidPath, vadPath, samples, candidates, cancellationToken);
+        }
+        catch (TinyAsrException exception)
+        {
+            throw new McpException($"{exception.Message} Pass the language of the audio to skip its detection, or use a Whisper model, such as {ServerSettings.DefaultModelName}.", exception);
+        }
+
+        if (detected is not var (code, probability))
+        {
+            logger.LogInformation("Language detection found no speech.");
+            return null;
+        }
+
+        logger.LogInformation("Detected the language {Language} with a probability of {Probability:F2}.", code, probability);
+        return (anyPack ? TinyAsrPacks.FindModel(code)! : modelName, code);
     }
 
     private static async Task<string?> TryEnsureVadModelAsync(WhisperHost host, ILogger logger, CancellationToken cancellationToken)

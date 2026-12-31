@@ -80,7 +80,7 @@ internal sealed class WhisperHost : IDisposable
             {
                 return await model.TranscribeAsync(samples, request, progress, cancellationToken);
             }
-            catch (TranscribeCpp.TranscribeCppException)
+            catch (Exception exception) when (exception is TranscribeCpp.TranscribeCppException or TinyAsr.TinyAsrException)
             {
                 // A model whose run failed in native code may be in any state, so the next call loads it again.
                 model.Dispose();
@@ -224,7 +224,7 @@ internal sealed class WhisperHost : IDisposable
 /// <param name="Device">The device that runs the model, such as a GPU name or <c>CPU</c>, or the runtimes the server will try before the first transcription.</param>
 /// <param name="AvailableRuntimes">The installed native runtimes in the order the server tries them; the first one that loads runs the model.</param>
 /// <param name="LoadedModel">The name of the loaded model, or <see langword="null"/> if no model is loaded.</param>
-/// <param name="LoadedEngine">The engine of the loaded model, <c>whisper.cpp</c> or <c>transcribe.cpp</c>, or <see langword="null"/> if no model is loaded.</param>
+/// <param name="LoadedEngine">The engine of the loaded model, <c>whisper.cpp</c>, <c>transcribe.cpp</c>, or <c>tinyasr</c>, or <see langword="null"/> if no model is loaded.</param>
 /// <param name="SecondsUntilRelease">The seconds left before the idle model is released, or <see langword="null"/> if no model is loaded.</param>
 /// <param name="DefaultModel">The model that calls use when they don't name one.</param>
 /// <param name="DefaultLanguage">The language that calls use when they don't name one.</param>

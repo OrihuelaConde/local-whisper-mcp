@@ -11,13 +11,16 @@ namespace LocalWhisperMcp.TranscribeCpp;
 internal static unsafe partial class Native
 {
     /// <summary>The library version these declarations match.</summary>
-    public const string SupportedVersion = "0.4.1";
+    public const string SupportedVersion = "0.6.0";
 
     /// <summary>The library name that the import resolver maps to the bundled file.</summary>
     public const string Library = "transcribe";
 
     /// <summary>The status code of a successful call.</summary>
     public const int Ok = 0;
+
+    /// <summary>The status code when memory ran out, on the GPU or in the process.</summary>
+    public const int ErrorOutOfMemory = 7;
 
     /// <summary>The status code when a compute backend failed, such as a GPU that stopped responding.</summary>
     public const int ErrorBackend = 8;
@@ -48,6 +51,9 @@ internal static unsafe partial class Native
 
     /// <summary>The allowed-backends mask that allows every backend.</summary>
     public const uint BackendMaskAll = 0xFFFFFFFF;
+
+    /// <summary>The run parameter that asks for word timestamps, the finest that Cohere Transcribe has.</summary>
+    public const int TimestampsWord = 3;
 
     /// <summary>The run parameter that asks for token timestamps, which also fills the word rows.</summary>
     public const int TimestampsToken = 4;
@@ -112,6 +118,9 @@ internal static unsafe partial class Native
 
         /// <summary>A nonzero value if the weights are copied instead of memory-mapped.</summary>
         public byte NoMmap;
+
+        /// <summary>A nonzero value to read only the file's header, without the weights.</summary>
+        public byte MetadataOnly;
     }
 
     /// <summary>Mirrors <c>struct transcribe_session_params</c>.</summary>
@@ -179,6 +188,9 @@ internal static unsafe partial class Native
 
         /// <summary>The UTF-8 transcript prefix, or null.</summary>
         public byte* Prefix;
+
+        /// <summary>The transcript style: the model's default, verbatim, or clean.</summary>
+        public int TranscriptStyle;
     }
 
     /// <summary>Mirrors <c>struct transcribe_capabilities</c>.</summary>
@@ -336,6 +348,9 @@ internal static unsafe partial class Native
 
         /// <summary>The CPU, GPU, integrated GPU, or accelerator axis.</summary>
         public int DeviceType;
+
+        /// <summary>The device's UUID, or null.</summary>
+        public byte* DeviceUuid;
     }
 
     [LibraryImport(Library)]

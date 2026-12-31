@@ -2,7 +2,7 @@ namespace LocalWhisperMcp.TranscribeCpp;
 
 /// <summary>Groups timed words into transcript segments for the txt, srt, and json formats.</summary>
 /// <remarks>
-/// Parakeet cuts audio into segments of up to 30 seconds, which is too long for a subtitle. A
+/// The models cut audio into segments of up to 35 seconds, which is too long for a subtitle. A
 /// segment here ends at the end of a sentence, where the model's own segment ends, or before it
 /// would pass <see cref="MaxDuration"/>.
 /// </remarks>
@@ -11,7 +11,7 @@ internal static class SegmentBuilder
     /// <summary>The longest segment, unless one word alone is longer.</summary>
     public static readonly TimeSpan MaxDuration = TimeSpan.FromSeconds(15);
 
-    private static readonly char[] Closers = ['"', '\'', ')', ']', '»', '”', '’'];
+    private static readonly char[] Closers = ['"', '\'', ')', ']', '»', '”', '’', '」', '』', '）', '》', '】'];
 
     /// <summary>Groups words into segments.</summary>
     /// <param name="words">The words in order, with times from the start of the audio.</param>
@@ -53,7 +53,7 @@ internal static class SegmentBuilder
             segments.Add(new TranscriptSegment(
                 TimeSpan.FromMilliseconds(current[0].StartMs),
                 TimeSpan.FromMilliseconds(current[^1].EndMs),
-                string.Join(' ', current.Select(word => word.Text))));
+                string.Concat(current.Select((word, index) => index == 0 || word.Joined ? word.Text : " " + word.Text))));
             current.Clear();
         }
     }
@@ -61,5 +61,5 @@ internal static class SegmentBuilder
     /// <summary>Checks whether a word ends a sentence.</summary>
     /// <param name="word">The word, with its punctuation.</param>
     /// <returns><see langword="true"/> if it ends with a period, a question mark, an exclamation mark, or an ellipsis, before any closing quote or bracket.</returns>
-    internal static bool EndsSentence(string word) => word.TrimEnd(Closers) is { Length: > 0 } trimmed && trimmed[^1] is '.' or '?' or '!' or '…';
+    internal static bool EndsSentence(string word) => word.TrimEnd(Closers) is { Length: > 0 } trimmed && trimmed[^1] is '.' or '?' or '!' or '…' or '。' or '？' or '！';
 }
